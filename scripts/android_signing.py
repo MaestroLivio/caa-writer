@@ -129,7 +129,7 @@ tasks.configureEach {{
         val roots = caaAppledoubleRoots
         doFirst {{
             roots.forEach {{ rootPath ->
-                val root = java.io.File(rootPath)
+                val root = File(rootPath)
                 if (root.isDirectory) {{
                     root.walkTopDown().forEach {{ entry ->
                         if (entry.isFile && entry.name.startsWith("._")) {{

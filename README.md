@@ -147,6 +147,8 @@ python3 scripts/fetch_arasaac.py --manifest-only  # solo il manifest dai file pr
 
 ## Versione web (PWA)
 
+**PWA online: <https://maestrolivio.github.io/CAAWriter/>**
+
 ```bash
 npm run build:web     # build nella cartella dist-web
 npm run preview:web   # anteprima su http://localhost:4173

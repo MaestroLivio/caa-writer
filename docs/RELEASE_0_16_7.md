@@ -2,6 +2,9 @@
 
 Data: 28 novembre 2026
 
+**PWA online: <https://maestrolivio.github.io/CAAWriter/>**
+(seconda copia automatica: <https://maestrolivio.github.io/caa-writer/>)
+
 ## Modifiche
 
 - **Versione web (PWA)**: `npm run build:web` produce un pacchetto statico che

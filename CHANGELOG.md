@@ -29,6 +29,9 @@ funzionalità compatibili, `PATCH` per correzioni compatibili.
 
 ### Versione web (PWA) con pittogrammi ARASAAC online
 
+- **PWA pubblicata**: <https://maestrolivio.github.io/CAAWriter/> (GitHub Pages).
+  Il workflow `pages.yml` pubblica la stessa build anche su
+  <https://maestrolivio.github.io/caa-writer/>.
 - Nuova build `npm run build:web`: la stessa interfaccia funziona nel browser
   senza il motore nativo, con manifest, icone e service worker.
 - Nel browser restano solo le funzioni realmente operabili: scrittura,

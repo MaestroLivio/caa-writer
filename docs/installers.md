@@ -2,14 +2,21 @@
 
 ## Versione web (PWA)
 
-La release contiene anche `CAA-Writer_<versione>_web.zip`: è la stessa
-interfaccia compilata per il browser (`npm run build:web`). Non è un installer:
-si scompatta in una cartella servita via HTTP o HTTPS.
+**La PWA è pubblicata su <https://maestrolivio.github.io/CAAWriter/>** (GitHub
+Pages, HTTPS). Una seconda copia automatica della stessa build è su
+<https://maestrolivio.github.io/caa-writer/>.
 
+- Il deploy avviene da GitHub Actions: `.github/workflows/pages.yml` in questo
+  repository pubblica `/caa-writer/`; il repository del sito hub
+  `MaestroLivio/maestrolivio.github.io` pubblica la cartella `/CAAWriter/`,
+  aggiornata dall'archivio web dell'ultima release quando esiste.
+- Ogni release include anche `CAA-Writer_<versione>_web.zip` con
+  `SHA256SUMS-web.txt`: è la stessa build statica, da scompattare su un host
+  HTTP o HTTPS.
+- I percorsi sono relativi (`base: "./"`), quindi la stessa cartella funziona
+  alla radice di un dominio o dentro una sottocartella.
 - Serve HTTPS (o `localhost`): senza un contesto sicuro il service worker non
   si registra e la cache offline non funziona.
-- La cartella può stare alla radice del dominio o in una sottocartella: i
-  percorsi sono relativi (`base: "./"`).
 - Nel browser restano attive solo le funzioni realmente operabili: scrittura,
   formattazione, impaginazione, «TUTTO MAIUSCOLE», stampa dalla finestra del
   browser, lettura vocale di sistema e pittogrammi ARASAAC dalla API pubblica.

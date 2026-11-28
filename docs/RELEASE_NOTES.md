@@ -2,6 +2,8 @@
 
 Data: 28 novembre 2026
 
+**PWA online: <https://maestrolivio.github.io/CAAWriter/>**
+
 ## Modifiche
 
 - **Versione web (PWA)**: pacchetto statico `CAA-Writer_0.16.7_web.zip` che
