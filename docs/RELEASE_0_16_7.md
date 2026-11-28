@@ -25,6 +25,10 @@ Data: 28 novembre 2026
 - **Offline corretto**: il service worker mette in cache gli asset con hash
   alla prima visita e ignora `Vary` in ricerca, così la riapertura senza rete
   funziona anche sugli host che aggiungono `Vary: Origin`.
+- **APK Android firmato** con la chiave di release permanente (schemi v2 e v3,
+  allineamento a 16 KiB). Sui dischi exFAT la build eliminava i file
+  AppleDouble `._*` che R8 scambiava per classi; la pulizia ora è compatibile
+  con la cache di configurazione di Gradle.
 
 ## Verifiche eseguite
 

@@ -114,13 +114,30 @@ if (caaStoreFile != null && caaStoreFile.isFile) {{
 }}
 // Sui dischi exFAT e sulle cartelle condivise macOS crea file AppleDouble
 // `._*` accanto a quelli generati. R8 li tratta come classi e la build
-// fallisce: si eliminano prima di impacchettare, senza toccare le sorgenti.
+// fallisce, quindi si eliminano prima di compilare e impacchettare.
+//
+// La cache di configurazione di Gradle non permette di leggere `project`
+// durante l'esecuzione: i percorsi si catturano qui, alla configurazione, e
+// l'azione di pulizia lavora solo su stringhe.
+val caaBuildDirPath = layout.buildDirectory.get().asFile.absolutePath
+val caaJniLibsPath = file("src/main/jniLibs").absolutePath
+val caaAppledoubleRoots = listOf(caaBuildDirPath, caaJniLibsPath)
 tasks.configureEach {{
-    if (name.startsWith("minify") || name.startsWith("package") || name.startsWith("assemble")) {{
+    if (name.startsWith("minify") || name.startsWith("package") ||
+        name.startsWith("assemble") || name.startsWith("merge")
+    ) {{
+        val roots = caaAppledoubleRoots
         doFirst {{
-            project
-                .fileTree(layout.buildDirectory.get().asFile) {{ include("**/._*") }}
-                .forEach {{ if (it.isFile) it.delete() }}
+            roots.forEach {{ rootPath ->
+                val root = java.io.File(rootPath)
+                if (root.isDirectory) {{
+                    root.walkTopDown().forEach {{ entry ->
+                        if (entry.isFile && entry.name.startsWith("._")) {{
+                            entry.delete()
+                        }}
+                    }}
+                }}
+            }}
         }}
     }}
 }}

@@ -20,6 +20,10 @@ funzionalità compatibili, `PATCH` per correzioni compatibili.
   `~/.caa-writer/android`, in CI nei secret `ANDROID_KEYSTORE_*`.
 - Procedura di backup, ripristino e verifica documentata in
   `docs/ANDROID_SIGNING.md`.
+- Sui dischi exFAT e sulle cartelle condivise macOS crea file AppleDouble
+  `._*` che R8 legge come classi (`._Logger.class`) e che fermavano la build.
+  La pulizia in `app/build.gradle.kts` ora avviene nei task Gradle giusti,
+  compatibile con la cache di configurazione di Gradle 9.
 
 ## 0.16.7 — 2026-11-28
 

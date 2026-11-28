@@ -3,9 +3,10 @@ import "./app.css";
 import App from "./App.svelte";
 import { installNoZoom } from "./lib/web/no-zoom";
 
-// La pagina non deve essere ridimensionata dal browser: la scala è gestita
-// dall'app (`--ui-scale`) e il foglio ha misure fisiche.
-installNoZoom();
+// Il desktop ha già la sua scala: il blocco dello zoom del browser serve alla
+// PWA, dove i gesti del browser deformerebbero foglio e pittogrammi.
+const isTauriRuntime = "__TAURI_INTERNALS__" in window;
+if (!isTauriRuntime) installNoZoom();
 
 const target = document.getElementById("app");
 if (!target) {
@@ -16,7 +17,6 @@ const app = mount(App, { target });
 
 // La PWA funziona solo su http/https: con `file://` il service worker non è
 // disponibile e l'app resta comunque utilizzabile senza cache offline.
-const isTauriRuntime = "__TAURI_INTERNALS__" in window;
 // Solo nella build di produzione: in sviluppo una cache del service worker
 // nasconderebbe gli aggiornamenti di Vite.
 if (

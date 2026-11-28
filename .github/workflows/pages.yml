@@ -1,0 +1,65 @@
+name: pages
+
+# Pubblica la PWA (la stessa build di `npm run build:web`) su GitHub Pages.
+# La cartella usa percorsi relativi (`base: "./"`), quindi funziona sia alla
+# radice del dominio sia in una sottocartella come /caa-writer/.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  build:
+    name: Build della PWA
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Compila la PWA
+        run: npm run build:web
+
+      - name: Controlla che gli asset siano relativi
+        # Con percorsi assoluti la PWA si romperebbe in /caa-writer/.
+        run: |
+          set -euo pipefail
+          grep -q 'src="\./assets/' dist-web/index.html
+          grep -q 'href="\./manifest.webmanifest"' dist-web/index.html
+          test -f dist-web/sw.js
+
+      - name: Prepara la cartella per Pages
+        run: |
+          # `.nojekyll` evita che Pages tratti la cartella come un sito Jekyll.
+          touch dist-web/.nojekyll
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist-web
+
+  deploy:
+    name: Deploy su GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

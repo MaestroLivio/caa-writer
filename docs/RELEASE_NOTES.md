@@ -19,6 +19,10 @@ Data: 28 novembre 2026
 - **«TUTTO MAIUSCOLE» in tutta l'interfaccia**, non solo nel documento.
 - **Zoom bloccato** e impaginazione verificata su tablet (1024×768, 768×1024).
 - **Offline corretto**: la PWA si riapre senza rete dopo la prima visita.
+- **APK Android firmato** con la chiave permanente del progetto (v2 e v3,
+  allineato a 16 KiB): si installa direttamente, senza Play Store. La build
+  locale ora sopravvive anche ai dischi exFAT, dove i file AppleDouble `._*`
+  facevano fallire R8.
 
 ## Verifiche
 
