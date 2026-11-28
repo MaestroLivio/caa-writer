@@ -251,6 +251,12 @@
     cursor: pointer;
   }
   .smartboard__check input { width: 17px; height: 17px; accent-color: #0f766e; }
+  /* Tablet e schermi stretti: il pannello diventa un foglio inferiore a tutta
+     larghezza, senza coprire i comandi laterali né uscire dallo schermo. */
+  @media (max-width: 860px) {
+    .smartboard { left: 8px; right: 8px; bottom: 8px; }
+    .smartboard__panel { width: 100%; max-height: min(62vh, 520px); overflow: auto; }
+  }
   .smartboard__keyboard { display: grid; gap: 4px; }
   .sb-row { display: flex; gap: 4px; justify-content: center; }
   .sb-key {

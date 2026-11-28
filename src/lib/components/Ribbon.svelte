@@ -23,6 +23,9 @@
     docPath: string | null;
     dirty: boolean;
     savedAt: string;
+    /// Nella PWA non esiste il salvataggio su file: lo stato dice che il
+    /// documento è conservato nel browser.
+    webMode?: boolean;
     mode: RibbonMode;
     onMode: (mode: RibbonMode) => void;
     pinned: boolean;
@@ -49,6 +52,7 @@
     docPath,
     dirty,
     savedAt,
+    webMode = false,
     mode,
     onMode,
     pinned,
@@ -150,8 +154,12 @@
   }
 
   function visibleCount(group: RibbonGroup): number {
-    const requested = group.visible ?? (effectiveMode === "compact" ? 3 : 5);
-    return effectiveMode === "compact" ? Math.min(requested, 3) : requested;
+    // Nella fascia dei tablet il Ribbon compatto mostra 4 comandi invece di 3:
+    // grassetto, corsivo e sottolineato restano raggiungibili senza aprire il
+    // menu del gruppo. I comandi in eccesso finiscono nel menu, mai fuori
+    // schermo.
+    const requested = group.visible ?? (effectiveMode === "compact" ? 4 : 5);
+    return effectiveMode === "compact" ? Math.min(requested, 4) : requested;
   }
 
   function visibleCommands(group: RibbonGroup): RibbonCommand[] {
@@ -396,10 +404,10 @@
   <div class="ribbon__docbar">
     <button class="btn btn--ghost ribbon__home" onclick={onHome} title="Torna alla schermata iniziale" aria-label="Torna alla schermata iniziale">⌂</button>
     <div class="ribbon__docmeta">
-      <strong class="ribbon__title">{docTitle}{dirty ? " •" : ""}</strong>
+      <strong class="ribbon__title">{docTitle}{dirty && !webMode ? " •" : ""}</strong>
       <span class="ribbon__status" title={docPath ?? docTitle}>
-        {dirty ? "Modifiche non salvate" : "Salvato"}
-        {#if savedAt}<span class="hint"> · bozza {savedAt}</span>{/if}
+        {webMode ? "Bozza nel browser" : dirty ? "Modifiche non salvate" : "Salvato"}
+        {#if savedAt}<span class="hint"> · {webMode ? "" : "bozza "}{savedAt}</span>{/if}
       </span>
     </div>
 

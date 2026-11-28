@@ -1,6 +1,6 @@
 [package]
 name = "caa-writer"
-version = "0.16.6"
+version = "0.16.7"
 description = "Word processor CAA offline con motore semantico locale"
 authors = ["CAA Writer contributors"]
 edition = "2021"
@@ -31,6 +31,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
+zip = { version = "2", default-features = false, features = ["deflate"] }
 
 [dependencies]
 tauri = { version = "2", features = [] }

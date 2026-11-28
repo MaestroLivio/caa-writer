@@ -9,6 +9,8 @@
   import SettingsDialog from "./lib/components/SettingsDialog.svelte";
   import Ribbon from "./lib/components/Ribbon.svelte";
   import FindReplace from "./lib/components/FindReplace.svelte";
+  import WebSymbolSearch from "./lib/components/WebSymbolSearch.svelte";
+  import type { WebPictogram } from "./lib/web/arasaac";
   import ReportDialog from "./lib/components/ReportDialog.svelte";
   import PresetDialog from "./lib/components/PresetDialog.svelte";
   import LayoutPreview from "./lib/components/LayoutPreview.svelte";
@@ -104,6 +106,8 @@
   let lastInspectedElementId: string | null = null;
 
   let selected = $state<{ pid: string; token: CaaToken } | null>(null);
+  let webSearchOpen = $state(false);
+  let webSearchWord = $state("");
   let tokensByParagraph = $state<Map<string, CaaToken[]>>(new Map());
   let horizonTimer: number | undefined;
   let horizonRunning = false;
@@ -727,6 +731,47 @@
 
   const native = isTauri();
 
+  // Chiavi della PWA: senza motore nativo preferenze e bozza vivono nel browser.
+  const WEB_SETTINGS_KEY = "caa.web.settings";
+  const WEB_DRAFT_KEY = "caa.web.draft";
+  let webDraftTimer = 0;
+  let webDraftRestored = false;
+  /// Ora reale dell'ultimo salvataggio della bozza nel browser, mostrata
+  /// nella barra del documento: non è un salvataggio su file.
+  let webDraftSavedAt = $state("");
+
+  onMount(() => {
+    if (native) return;
+    try {
+      const raw = localStorage.getItem(WEB_SETTINGS_KEY);
+      if (raw) settings = normalizedSettings(JSON.parse(raw) as Partial<DocumentSettings>);
+      // Nella PWA la voce del browser è disponibile senza configurazione:
+      // parte attiva come nella prima configurazione del desktop.
+      else settings = { ...settings, speech_enabled: true };
+    } catch {
+      /* preferenze illeggibili: si parte dai valori predefiniti */
+    }
+  });
+
+  // Ripristina la bozza una sola volta, quando l'editor è montato.
+  $effect(() => {
+    if (native || webDraftRestored || !editor) return;
+    webDraftRestored = true;
+    try {
+      const raw = localStorage.getItem(WEB_DRAFT_KEY);
+      if (!raw) return;
+      const draft = JSON.parse(raw) as { title?: string; text?: string; json?: unknown };
+      if (draft.title) docTitle = draft.title;
+      // Il documento ProseMirror conserva anche la formattazione; il testo
+      // semplice resta come ripiego per le bozze scritte da versioni vecchie.
+      if (draft.json) editor.setDocJson(draft.json, draft.text);
+      else if (draft.text) editor.insertPlainText(draft.text);
+      toast("Bozza della sessione precedente ripristinata.", "info");
+    } catch {
+      /* bozza illeggibile: si riparte da un documento vuoto */
+    }
+  });
+
   onMount(() => {
     if (!native) return;
     let unlisten: (() => void) | null = null;
@@ -920,12 +965,65 @@
   }
 
   async function persistSettings() {
-    if (!native) return;
+    if (!native) {
+      // Nella PWA non esiste il database nativo: le preferenze restano nel
+      // browser, così «TUTTO MAIUSCOLE» e la scala tipografica sopravvivono
+      // al ricaricamento della pagina.
+      try {
+        localStorage.setItem(WEB_SETTINGS_KEY, JSON.stringify(settings));
+      } catch {
+        /* quota piena o storage negato: le preferenze valgono per la sessione */
+      }
+      return;
+    }
     try {
       await api.setSetting("ui.settings", JSON.stringify(settings));
     } catch {
       /* la persistenza delle preferenze non deve bloccare la scrittura */
     }
+  }
+
+  /// Copia di sicurezza del testo nel browser: la PWA non ha il database né il
+  /// formato `.caadoc`, quindi il documento sopravvive al ricaricamento tramite
+  /// `localStorage`. Non simula un salvataggio su file.
+  function persistWebDraft() {
+    if (native) return;
+    window.clearTimeout(webDraftTimer);
+    webDraftTimer = window.setTimeout(() => {
+      try {
+        const text = editor?.getPlainText() ?? "";
+        localStorage.setItem(
+          WEB_DRAFT_KEY,
+          JSON.stringify({ title: docTitle, text, json: editor?.getDocJson() ?? null, at: Date.now() })
+        );
+        webDraftSavedAt = new Date().toLocaleTimeString("it-IT", {
+          hour: "2-digit",
+          minute: "2-digit",
+        });
+        dirty = false;
+      } catch {
+        /* storage non disponibile: il testo resta nella pagina aperta */
+      }
+    }, 600);
+  }
+
+  /// Scarica una copia in testo semplice: unica esportazione che il browser
+  /// può produrre senza gli esportatori nativi. Con «TUTTO MAIUSCOLE» attivo
+  /// la copia è maiuscola come ciò che si vede, così nessun file dell'utente
+  /// contiene minuscole non volute; il documento interno non viene toccato.
+  function downloadPlainText() {
+    const plain = editor?.getPlainText() ?? "";
+    const text = settings.uppercase ? plain.toLocaleUpperCase("it-IT") : plain;
+    const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${(docTitle || "documento").replace(/[\\/:*?"<>|]/g, "-")}.txt`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    toast("Copia di testo scaricata.", "info");
   }
 
   $effect(() => {
@@ -934,6 +1032,10 @@
     root.dataset.touch = "true";
     root.dataset.mono = String(settings.mono);
     root.dataset.animations = settings.animations;
+    // TUTTO MAIUSCOLE vale per l'intera interfaccia, non solo per un pannello:
+    // nessun carattere minuscolo deve restare visibile. Il testo salvato non
+    // cambia, quindi pittogrammi e rianalisi restano coerenti.
+    root.dataset.uppercase = String(settings.uppercase);
     // Tipografia globale: l'interfaccia segue la scala scelta, il documento
     // mantiene i propri valori. Cambiare la scala non riscrive il testo.
     const typography = $workspace.typography;
@@ -1210,7 +1312,10 @@
       font_size: typography.defaultFontSize,
     });
     const document = universalTextDocument("Documento senza titolo", null, "", null);
-    universalDoc = document;
+    // PWA: le pagine dell'editor completo si modificano solo con il motore
+    // nativo (`documentApply`). Nel browser il documento è testo
+    // nell'editor ProseMirror, che funziona interamente lato client.
+    universalDoc = native ? document : null;
     universalPath = null;
     universalFromLibrary = false;
     universalReadOnly = false;
@@ -1221,6 +1326,12 @@
     tokensByParagraph = new Map();
     dirty = false;
     void clearRecoveryDraft();
+    if (!native) {
+      // Un documento nuovo è vuoto: non deve essere sovrascritto dalla bozza
+      // della sessione precedente, che è già stata ripristinata all'avvio.
+      webDraftRestored = true;
+      editor?.setDocJson(null, "");
+    }
     view = "editor";
     if (!silent) toast("Nuovo documento creato.", "info");
   }
@@ -1236,6 +1347,21 @@
       return;
     }
     if (mode === "word") {
+      if (!native) {
+        // PWA: si apre l'editor di testo del browser. Le pagine, che nel
+        // desktop vengono applicate dal motore, qui non esistono.
+        if (webDraftRestored) {
+          docTitle = "Documento senza titolo";
+          docKey = `doc-${Date.now().toString(36)}`;
+          editor?.setDocJson(null, "");
+          dirty = false;
+        }
+        universalDoc = null;
+        universalPath = null;
+        docPath = null;
+        view = "editor";
+        return;
+      }
       newDocument(true);
       return;
     }
@@ -2107,6 +2233,7 @@
     scheduleSymbolHydration();
     scheduleHorizonRerank();
     dirty = true;
+    persistWebDraft();
     // Dopo un'unione, una separazione o un annullamento l'indice può puntare a
     // un'unità cambiata: il pannello deve mostrare lo stato reale, non una
     // copia vecchia del token.
@@ -2341,10 +2468,30 @@
     if (!settings.speech_enabled) {
       // La disattivazione è una preferenza esplicita: non riproporre inviti
       // ad attivarla, né durante la scrittura né dopo un comando manuale.
+      // Nella PWA però il comando è visibile: senza una spiegazione
+      // sembrerebbe rotto, quindi lo si dice una volta, su richiesta.
+      if (!native && !silent) {
+        toast("La lettura vocale è disattivata: attivala in Impostazioni.", "warn");
+      }
       return;
     }
     if (!native) {
-      if (!silent) toast("La sintesi vocale richiede l'app desktop.", "warn");
+      // PWA: la sintesi vocale del browser è reale e non richiede il motore
+      // Rust. Su iOS parte solo dopo un gesto dell'utente, come qui.
+      const synth = typeof window !== "undefined" ? window.speechSynthesis : null;
+      if (!synth) {
+        if (!silent) toast("Questo browser non offre la sintesi vocale.", "warn");
+        return;
+      }
+      synth.cancel();
+      const utterance = new SpeechSynthesisUtterance(text);
+      // `language` vale «it» o «en-GB»: la sintesi vuole una variante
+      // completa, altrimenti su alcuni sistemi sceglie una voce inglese.
+      utterance.lang = get(language) === "en-GB" ? "en-GB" : "it-IT";
+      utterance.onend = () => (speechActive = false);
+      utterance.onerror = () => (speechActive = false);
+      speechActive = true;
+      synth.speak(utterance);
       return;
     }
     // Il comando è asincrono: la UI mostra subito lo stato e resta scrivibile.
@@ -2387,6 +2534,10 @@
       speechPoll = null;
     }
     speechActive = false;
+    if (!native) {
+      window.speechSynthesis?.cancel();
+      return;
+    }
     try {
       await api.stopSpeaking();
     } catch (error) {
@@ -3486,7 +3637,7 @@
 
   function quickCatalog(): RibbonCommand[] {
     return [
-      cmd("save", "Salva", "save", () => void saveDocument(false), { shortcut: "Ctrl+S" }),
+      webGuard(cmd("save", "Salva", "save", () => void saveDocument(false), { shortcut: "Ctrl+S" })),
       cmd("undo", "Annulla", "undo", undoAction, {
         shortcut: "Ctrl+Z",
         enabled: universalDoc ? true : formatState.canUndo,
@@ -3497,7 +3648,11 @@
       }),
       cmd("search", "Cerca", "search", openFind, { shortcut: "Ctrl+F" }),
       cmd("listen", "Ascolta", "headphones", speakParagraph),
-      cmd("export", "Esporta PDF", "printer", printDocument),
+      native
+        ? cmd("export", "Esporta PDF", "printer", printDocument)
+        : cmd("export", "Stampa / PDF", "printer", printDocument, {
+            tooltip: "Apre la finestra di stampa del browser: da lì si salva anche in PDF.",
+          }),
       cmd("find-replace", "Trova e sostituisci", "replace", openFind),
       cmd("word-count", "Conteggio parole", "calculator", showWordCount),
       cmd("panel", "Pannello laterale", "panel-right", () => (panelClosed ? openSidebar() : closeSidebar())),
@@ -3613,6 +3768,39 @@
       sidebarMode: $workspace.sidebarMode === "collapsed" ? "overlay" : $workspace.sidebarMode,
     });
     sideIntent = { tab: "simbolo", search: word, ai, nonce: ++intentSeq };
+  }
+
+  /// PWA: la ricerca libera usa la API pubblica ARASAAC. La scelta si applica
+  /// alla parola selezionata e resta bloccata, come nel desktop.
+  function openWebSymbolSearch() {
+    if (!selected) {
+      toast("Metti il cursore su una parola del documento, poi cerca un pittogramma.", "warn");
+      return;
+    }
+    webSearchWord = selected.token.surface;
+    webSearchOpen = true;
+  }
+
+  function applyWebPictogram(pictogram: WebPictogram) {
+    const target = selected;
+    webSearchOpen = false;
+    if (!target) return;
+    const alternate = {
+      symbol_id: `arasaac-${pictogram.id}`,
+      svg: null,
+      image: pictogram.url,
+      label: pictogram.label,
+      meaning: pictogram.label,
+      concept_id: null,
+      approximate: false,
+    };
+    const applied = editor?.applyTokenSymbol(target.pid, target.token.index, alternate) ?? false;
+    if (applied) {
+      toast(`Pittogramma «${pictogram.label}» applicato a «${target.token.surface}».`, "info");
+      persistWebDraft();
+    } else {
+      toast("Non è stato possibile applicare il pittogramma: riprova dopo aver riselezionato la parola.", "warn");
+    }
   }
 
   function openPanelTab(tab: SideTab) {
@@ -3839,13 +4027,25 @@
     if (plan) toast("Materiale creato: controlla l'anteprima prima di stampare.", "info");
   }
 
+  /// Nella PWA le operazioni che richiedono il motore nativo restano visibili
+  /// ma dichiarate non disponibili: nessun pulsante finge di funzionare.
+  const DESKTOP_ONLY = "Disponibile solo nell'app desktop: la versione web non ha il motore nativo.";
+
+  function webGuard(command: RibbonCommand): RibbonCommand {
+    return native ? command : { ...command, enabled: false, tooltip: DESKTOP_ONLY };
+  }
+
   function fileCommands(): RibbonCommand[] {
+    const open = webGuard(cmd("open", "Apri", "folder-open", () => void openDocument(), { shortcut: "Ctrl+O" }));
+    const save = webGuard(cmd("save", "Salva", "save", () => void saveDocument(false), { shortcut: "Ctrl+S" }));
+    const saveAs = webGuard(cmd("save-as", "Salva con nome", "save-all", () => void saveDocument(true)));
+    const importCommand = webGuard(cmd("import", "Importa", "import", () => void importDocument()));
     return [
       cmd("new", "Nuovo", "file-plus", () => newDocument(), { shortcut: "Ctrl+N" }),
-      cmd("open", "Apri", "folder-open", () => void openDocument(), { shortcut: "Ctrl+O" }),
-      cmd("save", "Salva", "save", () => void saveDocument(false), { shortcut: "Ctrl+S" }),
-      cmd("save-as", "Salva con nome", "save-all", () => void saveDocument(true)),
-      cmd("import", "Importa", "import", () => void importDocument()),
+      open,
+      save,
+      saveAs,
+      importCommand,
       cmd("exit-creator", "Esci dal Creator", "arrow-right", () => void exitCreator(), {
         enabled: Boolean(activeProfile && creatorUnlocked),
       }),
@@ -3945,8 +4145,6 @@
               (value) => editor?.applyTextStyle({ font_size: value || null }),
               { width: "92px" }
             ),
-            cmd("font-grow", "Aumenta dimensione", "plus", () => editor?.adjustFontSize(1)),
-            cmd("font-shrink", "Riduci dimensione", "minus", () => editor?.adjustFontSize(-1)),
             toggle("bold", "Grassetto", "bold", formatState.bold, () => editor?.toggleBold(), {
               shortcut: "Ctrl+B",
             }),
@@ -3967,6 +4165,8 @@
               patchSettings({ uppercase: !settings.uppercase })
             ),
             cmd("clear-format", "Cancella formattazione", "eraser", () => editor?.clearFormatting()),
+            cmd("font-grow", "Aumenta dimensione", "plus", () => editor?.adjustFontSize(1)),
+            cmd("font-shrink", "Riduci dimensione", "minus", () => editor?.adjustFontSize(-1)),
           ], 6),
           group("paragraph", "Paragrafo", [
             toggle("align-left", "Allinea a sinistra", "align-left", formatState.align === "left", () =>
@@ -4755,6 +4955,64 @@
         ];
       }
     }
+    if (!native) {
+      // PWA: restano solo le schede e i gruppi che funzionano davvero nel
+      // browser. Pittogrammi, IA, revisione, utenti, libreria e pagine
+      // richiedono il motore nativo: mostrarli sarebbe simulare funzioni
+      // assenti. I comandi superstiti non chiamano mai il backend.
+      const WEB_TABS = new Set(["home", "insert", "layout", "view"]);
+      const WEB_GROUPS = new Set([
+        "clipboard",
+        "font",
+        "paragraph",
+        "styles",
+        "edit",
+        "pages",
+        "elements",
+        "page",
+        "zoom",
+        "workspace",
+        "modes",
+      ]);
+      const WEB_INSERT = new Set(["page-break", "insert-date", "insert-time", "insert-table"]);
+      const web = tabs
+        .filter((tab) => WEB_TABS.has(tab.id))
+        .map((tab) => ({
+          ...tab,
+          groups: tab.groups
+            .filter((group) => WEB_GROUPS.has(group.id))
+            .map((group) => ({
+              ...group,
+              commands:
+                tab.id === "insert"
+                  ? group.commands.filter((command) => WEB_INSERT.has(command.id))
+                  : group.commands,
+            }))
+            .filter((group) => group.commands.length > 0),
+        }))
+        .filter((tab) => tab.groups.length > 0);
+      // La stampa del browser è reale e permette anche «Salva come PDF»:
+      // l'esportazione PDF del motore nativo invece non esiste qui.
+      web
+        .find((tab) => tab.id === "view")
+        ?.groups.push(
+          group("web-print", "Stampa", [
+            cmd("print-preview", "Stampa / PDF", "printer", printDocument),
+          ])
+        );
+      // La ricerca ARASAAC è reale anche nel browser: la API pubblica espone
+      // CORS e non richiede autenticazione. Il comando resta separato dai
+      // comandi desktop che leggono il catalogo locale.
+      web.find((tab) => tab.id === "insert")?.groups.push(
+        group("web-symbols", "Pittogrammi ARASAAC", [
+          cmd("web-symbol-search", "Cerca pittogramma", "image-plus", () => openWebSymbolSearch(), {
+            tooltip: "Cerca nella API pubblica ARASAAC (serve la connessione).",
+          }),
+        ])
+      );
+      return web;
+    }
+
     return tabs;
   }
 </script>
@@ -4838,6 +5096,7 @@
       onExitCreator={() => void exitCreator()}
       {developerMode}
       onOpenDeveloperLibrary={openDeveloperLibrary}
+      webMode={!native}
     />
   {/if}
 {:else if view === "library"}
@@ -4919,7 +5178,8 @@
     docTitle={docTitle}
     docPath={docPath}
     dirty={dirty}
-    savedAt={autoSavedAt ?? ""}
+    savedAt={native ? (autoSavedAt ?? "") : webDraftSavedAt}
+    webMode={!native}
     mode={ribbonMode}
     onMode={setRibbonMode}
     pinned={$workspace.ribbonPinned}
@@ -4944,13 +5204,30 @@
       onClose={() => (findOpen = false)}
     />
   {/if}
+  {#if webSearchOpen && !native}
+    <WebSymbolSearch
+      word={webSearchWord}
+      language={$language}
+      onChoose={applyWebPictogram}
+      onClose={() => (webSearchOpen = false)}
+    />
+  {/if}
 
   {#if !native}
     <div class="banner banner--demo" role="status">
-      <strong>Anteprima browser.</strong>
-      Il motore nativo (Rust, SQLite, pittogrammi) non è disponibile qui: l'editor e l'interfaccia sono
-      reali, ma i pittogrammi non vengono mostrati. Per usare il software completo avvia
-      <code>npm run tauri dev</code>.
+      <div>
+        <strong>Versione web (PWA).</strong>
+        Il motore nativo (Rust, SQLite) non è disponibile nel browser: scrittura, formattazione,
+        impaginazione del foglio, stampa e preferenze sono reali. I pittogrammi arrivano dalla API
+        pubblica di ARASAAC e richiedono la connessione; senza rete il testo resta completo. Il
+        documento resta in questo browser.
+        <span class="banner__credit">
+          Pittogrammi: ARASAAC · Sergio Palao · Governo d'Aragona · CC BY-NC-SA 4.0.
+        </span>
+      </div>
+      <button class="btn btn--solid" type="button" onclick={downloadPlainText}>
+        Scarica copia .txt
+      </button>
     </div>
   {/if}
 
@@ -5020,6 +5297,23 @@
           />
         </div>
       {:else}
+      {#if !native}
+        <!-- La PWA non ha il campo titolo dell'editor a pagine: senza questo
+             il documento resterebbe sempre «Documento senza titolo», anche
+             nel nome della copia .txt. -->
+        <div class="web-doc-title no-print">
+          <label for="web-doc-title">Titolo del documento</label>
+          <input
+            id="web-doc-title"
+            value={docTitle}
+            placeholder="Documento senza titolo"
+            oninput={(event) => {
+              docTitle = event.currentTarget.value;
+              persistWebDraft();
+            }}
+          />
+        </div>
+      {/if}
       <div
         class="paper"
         class:paper--a4-orizzontale={settings.page === "a4-orizzontale"}
@@ -5070,7 +5364,10 @@
           onSelectToken={(pid, token) => (selected = { pid, token })}
           onError={(message) => toast(message, "error")}
           onAnalyzed={onAnalyzed}
-          onFormattingChange={(state) => (formatState = state)}
+          onFormattingChange={(state) => {
+            formatState = state;
+            persistWebDraft();
+          }}
           onDocChanged={() => (associationPending = false)}
           analysisDebounceMs={settings.analysis_debounce_ms}
           refineDebounceMs={settings.refine_debounce_ms}
@@ -5217,6 +5514,7 @@
       />
     {/if}
 
+    {#if native}
     {#if effectiveSidebarMode === "collapsed"}
       <SidebarRail
         activePanel={$workspace.activeSidebarPanel}
@@ -5319,6 +5617,7 @@
           onSetUnitState={(patch) => void setUnitState(patch)}
         />
       </div>
+    {/if}
     {/if}
   </div>
 
@@ -5431,6 +5730,9 @@
 
 <input
   type="file"
+  id="symbol-image-input"
+  name="symbol-image"
+  aria-label="Immagine del pittogramma da importare"
   accept="image/png,image/jpeg,image/webp,image/gif,image/bmp,image/tiff,image/avif,image/x-icon,.png,.jpg,.jpeg,.webp,.gif,.bmp,.tif,.tiff,.avif,.ico,.svg"
   style="display:none"
   bind:this={symbolImageInput}
@@ -5438,6 +5740,9 @@
 />
 <input
   type="file"
+  id="free-image-input"
+  name="free-image"
+  aria-label="Immagine da inserire nel documento"
   accept="image/png,image/jpeg,image/webp,image/gif,image/bmp,image/tiff,image/avif,image/x-icon,.png,.jpg,.jpeg,.webp,.gif,.bmp,.tif,.tiff,.avif,.ico,.svg"
   style="display:none"
   bind:this={freeImageInput}

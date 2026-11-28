@@ -26,6 +26,9 @@
     /// Visibile solo nelle build di sviluppo avviate con `npm run dev:library`.
     developerMode?: boolean;
     onOpenDeveloperLibrary?: () => void;
+    /// Versione PWA: senza motore nativo restano attive solo le funzioni che
+    /// il browser può eseguire davvero. Le altre non vengono mostrate.
+    webMode?: boolean;
   }
 
   let {
@@ -43,6 +46,7 @@
     onExitCreator,
     developerMode = false,
     onOpenDeveloperLibrary,
+    webMode = false,
   }: Props = $props();
 
   type Card = {
@@ -72,8 +76,33 @@
     { mode: "free", key: "free", icon: icon.free },
   ];
 
+  /// Nella PWA restano solo i percorsi che il browser può eseguire senza il
+  /// motore nativo: l'editor di testo. Tabelle, agende, materiali e libreria
+  /// richiedono SQLite, i pittogrammi e gli esportatori Rust.
+  const visibleCards = $derived(webMode ? cards.filter((card) => card.mode === "word") : cards);
+
   // Dizionario reattivo: cambiare lingua ridisegna subito tutta la schermata.
   const copy = $derived(strings[$language]);
+
+  /// Nella PWA il percorso «word» è l'editor di testo del browser: non
+  /// promette pittogrammi che qui non esistono.
+  const webWordCard = $derived(
+    $language === "en-GB"
+      ? {
+          title: "CAA word processor",
+          description: "Write, format and lay out text in the browser.",
+          detail: "Pictograms come from the public ARASAAC API: an internet connection is required.",
+        }
+      : {
+          title: "Word Processor CAA",
+          description: "Scrivi, formatta e impagina il testo nel browser.",
+          detail: "I pittogrammi arrivano dalla API pubblica ARASAAC: serve la connessione.",
+        }
+  );
+
+  function cardText(key: keyof UiStrings["cards"]) {
+    return webMode && key === "word" ? webWordCard : copy.cards[key];
+  }
 
   let recent = $state<RecentDoc[]>([]);
 
@@ -129,16 +158,18 @@
           onclick={() => setLanguage("en-GB")}>English (UK)</button
         >
       </div>
-      <button class="btn" onclick={onOpenDocument}>{copy.openDocument}</button>
-      <button class="btn" onclick={onOpenLibrary}>{copy.library}</button>
-      <button class="btn" onclick={onOpenPackages}>{copy.packages}</button>
+      {#if !webMode}
+        <button class="btn" onclick={onOpenDocument}>{copy.openDocument}</button>
+        <button class="btn" onclick={onOpenLibrary}>{copy.library}</button>
+        <button class="btn" onclick={onOpenPackages}>{copy.packages}</button>
+      {/if}
       {#if developerMode && onOpenDeveloperLibrary}
         <button class="btn btn--dev" onclick={onOpenDeveloperLibrary} title="Solo versione di sviluppo">
           Libreria DEV
         </button>
       {/if}
       <button class="btn" onclick={onOpenSettings}>{copy.settings}</button>
-      {#if creatorMode && onOpenUsers}
+      {#if creatorMode && onOpenUsers && !webMode}
         <button class="btn" onclick={onOpenUsers}>Gestione utenti</button>
       {/if}
       {#if creatorMode && onExitCreator}
@@ -148,20 +179,51 @@
   </header>
 
   <main class="home__main">
+    {#if webMode}
+      <section class="web-notice" aria-labelledby="web-notice-title">
+        <h2 id="web-notice-title" class="home__heading">Versione web installabile</h2>
+        <p class="web-notice__text">
+          La PWA funziona offline e si installa dal browser (Chrome, Edge, Safari su iPad).
+          Restano attive le funzioni che il browser può eseguire davvero: scrittura,
+          formattazione, impaginazione del foglio, stampa, lettura vocale e controllo delle
+          maiuscole. I pittogrammi sono cercati nella API pubblica di ARASAAC: servono la
+          connessione e la prima ricerca online.
+        </p>
+        <ul class="web-notice__list">
+          <li>Il testo resta nel browser: «Scarica copia .txt» nell'editor ne conserva una
+            copia sul dispositivo. Senza rete il testo si scrive e si stampa normalmente.</li>
+          <li>
+            Libreria dei materiali, pacchetti e voci richiedono l'app desktop: non sono
+            mostrati qui per non simulare funzioni assenti. «Stampa / PDF» usa la finestra di
+            stampa del browser, da cui si può salvare in PDF.
+          </li>
+          <li>
+            Pittogrammi ARASAAC di Sergio Palao per il Governo d'Aragona, licenza
+            CC BY-NC-SA 4.0. Le ricerche sono memorizzate nel browser per non ripeterle;
+            le immagini richiedono la rete.
+          </li>
+        </ul>
+      </section>
+    {/if}
+
     <section aria-labelledby="create-title">
       <h2 id="create-title" class="home__heading">{copy.createTitle}</h2>
-      <div class="cards">
-        {#each cards as card (card.mode)}
+      <div
+        class="cards"
+        style={webMode ? "grid-template-columns:minmax(0,560px)" : undefined}
+      >
+        {#each visibleCards as card (card.mode)}
           <button class="card" class:card--main={card.mode === "word"} onclick={() => onCreate(card.mode)}>
             <span class="card__icon" aria-hidden="true">{@html card.icon}</span>
-            <span class="card__title">{copy.cards[card.key].title}</span>
-            <span class="card__text">{copy.cards[card.key].description}</span>
-            <span class="card__detail">{copy.cards[card.key].detail}</span>
+            <span class="card__title">{cardText(card.key).title}</span>
+            <span class="card__text">{cardText(card.key).description}</span>
+            <span class="card__detail">{cardText(card.key).detail}</span>
           </button>
         {/each}
       </div>
     </section>
 
+    {#if !webMode}
     <section class="story-cta" aria-labelledby="story-cta-title">
       <div>
         <h2 id="story-cta-title">Crea una storia illustrata in CAA</h2>
@@ -185,7 +247,9 @@
         Sfoglia la libreria <span aria-hidden="true">›</span>
       </button>
     </section>
+    {/if}
 
+    {#if !webMode}
     <section aria-labelledby="recent-title">
       <div class="home__section-head">
         <h2 id="recent-title" class="home__heading">{copy.recentTitle}</h2>
@@ -217,7 +281,9 @@
         </div>
       {/if}
     </section>
+    {/if}
 
+    {#if !webMode}
     <section class="home__library" aria-labelledby="library-entry-title">
       <div class="home__library-copy">
         <h2 id="library-entry-title" class="home__heading">{copy.libraryCardTitle}</h2>
@@ -227,6 +293,7 @@
         {copy.libraryCardAction}
       </button>
     </section>
+    {/if}
   </main>
 
   <footer class="home__footer">
@@ -248,7 +315,9 @@
     display: flex;
     flex-direction: column;
     gap: 22px;
-    padding: 26px clamp(16px, 4vw, 54px) 30px;
+    /* Il pulsante «Controlli» è fisso in basso a sinistra: spazio per non
+       coprire l'ultima riga del piè di pagina. */
+    padding: 26px clamp(16px, 4vw, 54px) 76px;
     background: var(--bg, #f7f8fa);
   }
 
@@ -382,6 +451,10 @@
     grid-template-columns: repeat(auto-fit, minmax(232px, 1fr));
     gap: 14px;
   }
+
+  /* PWA: un solo percorso disponibile, senza allargarlo a tutta la pagina.
+     La larghezza è impostata inline perché il compilatore Svelte elimina i
+     selettori delle classi che compaiono solo in un'espressione. */
 
   .card {
     display: flex;
@@ -570,5 +643,59 @@
     border-color: #0f766e;
     color: #0f766e;
     font-weight: 700;
+  }
+
+  /* Versione PWA: cosa resta attivo e perché il resto non c'è. */
+  .web-notice {
+    display: grid;
+    gap: 8px;
+    padding: 16px 18px;
+    border: 1px solid #99f6e4;
+    border-radius: 16px;
+    background: linear-gradient(135deg, #f0fdfa 0%, #ecfeff 100%);
+  }
+
+  .web-notice .home__heading {
+    margin: 0;
+    color: #115e59;
+  }
+
+  .web-notice__text {
+    margin: 0;
+    max-width: 920px;
+    font-size: 0.9rem;
+    line-height: 1.5;
+    color: #134e4a;
+  }
+
+  .web-notice__list {
+    display: grid;
+    gap: 4px;
+    margin: 0;
+    padding-left: 18px;
+    font-size: 0.84rem;
+    line-height: 1.45;
+    color: #155e75;
+  }
+
+  /* Tablet: due colonne leggibili e intestazione che non comprime i pulsanti. */
+  @media (max-width: 1024px) {
+    .home__top {
+      align-items: flex-start;
+    }
+
+    .cards {
+      grid-template-columns: repeat(auto-fit, minmax(238px, 1fr));
+    }
+  }
+
+  @media (max-width: 720px) {
+    .cards {
+      grid-template-columns: 1fr;
+    }
+
+    .card {
+      min-height: 0;
+    }
   }
 </style>

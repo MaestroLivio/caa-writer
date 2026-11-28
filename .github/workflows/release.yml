@@ -319,9 +319,103 @@ jobs:
           path: artifacts/*
           if-no-files-found: error
 
+  # L'APK Android entra nella release solo se è firmato con la chiave
+  # permanente e verificato: la firma non viene mai eseguita a mano da chi
+  # scarica. Se i secret mancano il job fallisce e la release non viene creata.
+  android:
+    name: APK Android firmato
+    needs: test
+    runs-on: ubuntu-latest
+    env:
+      CAA_ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      CAA_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      CAA_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      CAA_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Installa NDK
+        run: sdkmanager "ndk;27.0.12077973" > /dev/null
+
+      - run: npm ci
+
+      - name: Controlla i secret di firma
+        run: python3 scripts/android_signing.py check-secrets
+
+      - name: Inizializza il progetto Android
+        run: npm run tauri android init
+
+      - name: Build APK firmato, allineato e verificato
+        run: python3 scripts/android_signing.py build --from-env --output-dir artifacts
+
+      - name: Carica l'APK firmato
+        uses: actions/upload-artifact@v4
+        with:
+          name: caa-writer-android
+          path: |
+            artifacts/*.apk
+            artifacts/SHA256SUMS-android.txt
+          if-no-files-found: error
+
+  # La PWA è un pacchetto statico: si compila una volta sola e si pubblica
+  # insieme ai bundle, così chi usa il browser ha lo stesso codice della
+  # release desktop.
+  web:
+    name: PWA web
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Build della PWA
+        run: npm run build:web
+
+      - name: Archivio e checksum della PWA
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          mkdir -p artifacts
+          (cd dist-web && zip -qr "../artifacts/CAA-Writer_${VERSION}_web.zip" . -x "._*" -x ".DS_Store")
+          (cd artifacts && sha256sum "CAA-Writer_${VERSION}_web.zip" > SHA256SUMS-web.txt)
+
+      - name: Carica la PWA
+        uses: actions/upload-artifact@v4
+        with:
+          name: caa-writer-web
+          path: |
+            artifacts/*.zip
+            artifacts/SHA256SUMS-web.txt
+          if-no-files-found: error
+
   publish:
     name: Pubblica GitHub Release
-    needs: build
+    needs: [build, android, web]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -347,6 +441,28 @@ jobs:
             echo "La release $TAG esiste già: non viene sovrascritta." >&2
             exit 1
           fi
+
+      # Nessun APK non firmato può finire in una release: l'APK deve esserci,
+      # il suo SHA-256 deve corrispondere al checksum prodotto dal job Android
+      # (che ha già verificato firma v2/v3 e allineamento a 16 KiB).
+      - name: Verifica che l'APK sia firmato e verificato
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t APKS < <(find release -type f -name 'CAA-Writer_*_android-universal.apk')
+          if [ "${#APKS[@]}" -ne 1 ]; then
+            echo "atteso esattamente un APK firmato, trovati ${#APKS[@]}" >&2
+            exit 1
+          fi
+          if find release -type f -name '*unsigned*' | grep -q .; then
+            echo "la release contiene un APK non firmato" >&2
+            exit 1
+          fi
+          if [ ! -f release/SHA256SUMS-android.txt ]; then
+            echo "checksum dell'APK assente" >&2
+            exit 1
+          fi
+          (cd release && sha256sum -c SHA256SUMS-android.txt)
 
       - name: Crea la release
         env:

@@ -47,7 +47,7 @@ Sintesi onesta di ciò che esiste nel codice:
 | IA locale via llama.cpp + GGUF | **inclusa come runtime**: nessun modello è nel pacchetto; 1.5B, 3B e SmolLM2 1.7B scaricabili da un catalogo con URL e sha256 verificati, oppure importabili come file GGUF locali |
 | Installer firmati/notarizzati | **solo firma ad-hoc**: mancano i certificati Developer ID. Il bundle è firmato in modo coerente (macOS non lo segnala più come danneggiato) e al primo avvio chiede «Apri comunque»; gli aggiornamenti successivi si scaricano dall'app e non passano da Gatekeeper |
 | Test su Windows con 4 GB di RAM | **non eseguiti** in questo ambiente |
-| Pittogrammi ARASAAC (pacchetto `arasaac`) | **inclusi**: intero catalogo italiano, 13.906 pittogrammi, CC BY-NC-SA 4.0, autore Sergio Palao / ARASAAC |
+| Pittogrammi ARASAAC | **online**: cercati nella API pubblica ARASAAC (CC BY-NC-SA 4.0, Sergio Palao / Governo di Aragona); il catalogo non è nel repository, le copie restano sul dispositivo dell'utente |
 
 Nessuna funzione dell'interfaccia è un pulsante finto: se il backend non è disponibile (per esempio
 nell'anteprima browser) l'applicazione lo dichiara e non simula risultati.
@@ -131,19 +131,33 @@ Non commerciale, Condividi allo stesso modo): vale per codice, documentazione, t
 pittogrammi originali. Vedi `LICENSES/README.md` e `docs/LICENSES.md` per il dettaglio componente
 per componente.
 
-I **pittogrammi ARASAAC** sono inclusi nel pacchetto `arasaac` e restano sotto **CC BY-NC-SA 4.0**
-(autore Sergio Palao, titolare dei diritti ARASAAC — Governo di Aragona); i PNG ufficiali sono
-incorporati in contenitori SVG e l'attribuzione è registrata nel manifest e nell'applicazione. Il
-pacchetto contiene **l'intero catalogo italiano** (13.906 pittogrammi, ~270 MB): è ricercabile per
-parola chiave dall'interfaccia. Gli altri repertori di terzi non sono inclusi e si importano solo
-localmente.
+I **pittogrammi ARASAAC** non sono nel repository: l'applicazione li cerca nella API pubblica di
+ARASAAC e li conserva nelle copie locali dell'utente. Restano sotto **CC BY-NC-SA 4.0** (autore
+Sergio Palao, titolare dei diritti ARASAAC — Governo di Aragona); autore, licenza, URL della fonte e
+titolare sono mostrati nell'interfaccia e registrati accanto a ogni simbolo. Gli altri repertori di
+terzi non sono inclusi e si importano solo localmente.
 
-Per rigenerare il pacchetto (serve rete, una volta sola):
+Se serve una copia locale completa del catalogo, lo script di scaricamento la crea fuori dal
+repository (cartella ignorata da Git):
 
 ```bash
 python3 scripts/fetch_arasaac.py                # tutto il catalogo
 python3 scripts/fetch_arasaac.py --manifest-only  # solo il manifest dai file presenti
 ```
+
+## Versione web (PWA)
+
+```bash
+npm run build:web     # build nella cartella dist-web
+npm run preview:web   # anteprima su http://localhost:4173
+```
+
+Nel browser restano attive solo le funzioni che il browser esegue davvero: scrittura e
+formattazione, impaginazione del foglio, maiuscole, stampa tramite la finestra del browser, lettura
+vocale di sistema e ricerca dei pittogrammi ARASAAC online. Pittogrammi locali, libreria dei
+materiali, pacchetti, voci neurali, esportazioni PDF/DOCX/PPTX e gestione utenti richiedono l'app
+desktop: non sono mostrati per non simulare funzioni assenti. I pittogrammi ARASAAC richiedono la
+rete; senza connessione il testo si scrive e si stampa comunque.
 
 ## Memoria del progetto
 

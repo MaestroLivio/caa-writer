@@ -4,6 +4,73 @@ Tutte le date sono in formato ISO (AAAA-MM-GG). Il progetto segue SemVer:
 `MAJOR` per cambi incompatibili del formato o delle preferenze, `MINOR` per
 funzionalità compatibili, `PATCH` per correzioni compatibili.
 
+## Non rilasciato
+
+### APK Android firmati e installabili
+
+- Le build Android di distribuzione producono automaticamente un APK release
+  firmato con la chiave permanente del progetto (RSA 4096 bit), senza passaggi
+  manuali di firma da parte dell'utente né root o ADB.
+- Firma Gradle con schemi v1, v2 e v3; l'APK è allineato a 4 byte e a pagine da
+  16 KiB e viene verificato (firma, impronta del certificato, SHA-256) prima di
+  essere copiato in `dist-release/`.
+- Le release GitHub accettano solo APK firmati e verificati; i job Android
+  falliscono se i secret della chiave non sono configurati.
+- Chiave privata e password restano fuori dal repository: in locale in
+  `~/.caa-writer/android`, in CI nei secret `ANDROID_KEYSTORE_*`.
+- Procedura di backup, ripristino e verifica documentata in
+  `docs/ANDROID_SIGNING.md`.
+
+## 0.16.7 — 2026-11-28
+
+### Versione web (PWA) con pittogrammi ARASAAC online
+
+- Nuova build `npm run build:web`: la stessa interfaccia funziona nel browser
+  senza il motore nativo, con manifest, icone e service worker.
+- Nel browser restano solo le funzioni realmente operabili: scrittura,
+  formattazione, impaginazione del foglio, stampa tramite la finestra del
+  browser, lettura vocale di sistema e ricerca dei pittogrammi. Le funzioni che
+  richiedono Rust restano visibili ma disabilitate con la spiegazione, invece di
+  essere simulate. Schede web: Home, Inserisci, Layout, Visualizza.
+- «TUTTO MAIUSCOLE» vale ora per tutta l'interfaccia, non solo per il
+  documento: la regola CSS globale agisce su ogni testo visibile, mentre il
+  testo salvato non viene riscritto.
+- Blocco del ridimensionamento: viewport senza zoom, `touch-action` e
+  soppressione dei gesti; la scala è gestita dall'app.
+- Pittogrammi ARASAAC cercati nella API pubblica (`api.arasaac.org`), immagini
+  da `static.arasaac.org`, cache locale delle ricerche, credito Sergio Palao /
+  Governo di Aragona / CC BY-NC-SA 4.0 nell'interfaccia.
+- Un 404 della API significa «parola senza pittogramma» e non interrompe più la
+  simbolizzazione del resto della frase; un 429 sospende le richieste per 30 s.
+- Nuovo comando «Cerca pittogramma» nella scheda Inserisci: ricerca libera,
+  scelta applicata alla parola selezionata e conservata dopo la rianalisi e
+  dopo il ricaricamento.
+- I nomi propri non ricevono pittogrammi automatici («Maria», «Marco»): la
+  regola considera una parola solo se compare con l'iniziale maiuscola.
+- Bozza nel `localStorage` con titolo, testo, JSON dell'editor e ora del
+  salvataggio; «Scarica copia .txt» esporta in maiuscolo quando l'opzione è
+  attiva.
+- Lettura vocale tramite `speechSynthesis`, con voce italiana (`it-IT`) anche
+  quando la lingua dell'interfaccia è abbreviata in `it`.
+
+### Offline della PWA corretto
+
+- Il service worker mette in cache anche gli asset con hash leggendoli da
+  `index.html`, così la prima riapertura senza rete non resta con la pagina
+  bianca.
+- La ricerca nella cache ora ignora l'intestazione `Vary` e ripiega sull'URL:
+  gli host che aggiungono `Vary: Origin` agli asset non impediscono più di
+  servirli offline.
+
+### Verifiche
+
+- Diagnostica reale con Chromium e WebKit (motore di Safari) sulla build di
+  produzione: simbolizzazione ARASAAC, ricerca manuale, persistenza della
+  scelta, maiuscole, stampa, zoom, impaginazione a 1024×768, 768×1024 e 390×844
+  senza scorrimento orizzontale.
+- Offline verificato spegnendo davvero il server: la PWA si riapre con la
+  schermata iniziale e la bozza.
+
 ## 0.16.6 — 2026-11-27
 
 ### Forme di «volere» e miniature fedeli

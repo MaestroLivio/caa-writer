@@ -62,7 +62,12 @@ cd src-tauri && cargo test        # unit test, test d'integrazione, corpus seman
 python3 scripts/check_context.py  # Contesto.md: presenza, 21 sezioni, esclusione da Git
 cd src-tauri && cargo build --bin caa-cli   # CLI headless
 cd src-tauri && cargo run --bin caa-cli -- info
+python3 scripts/android_signing.py verify --apk <file>.apk  # firma e allineamento APK
 ```
+
+Gli APK Android distribuiti si producono solo con
+`python3 scripts/android_signing.py build`: firma e verifica sono automatiche e
+la chiave privata non entra mai nel repository (`docs/ANDROID_SIGNING.md`).
 
 Il corpus semantico (`tests/semantic_corpus.json`, 212 frasi annotate) produce
 `tests/last_report.json`: riporta i numeri reali, senza arrotondarli per eccesso.

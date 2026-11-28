@@ -7,6 +7,8 @@
 # --- Node / frontend ---
 node_modules/
 dist/
+# Build della PWA (npm run build:web): è un artefatto, non codice
+/dist-web/
 .vite/
 *.local
 .env
@@ -16,11 +18,12 @@ dist/
 # --- Rust / Tauri ---
 src-tauri/target
 src-tauri/target/
+src-tauri/gen/android/
 target/
 __pycache__/
 scripts/__pycache__/
 **/*.rs.bk
-gen/schemas/
+/src-tauri/gen/schemas/
 
 # --- OS ---
 .DS_Store
@@ -59,6 +62,13 @@ resources/models/*.bin
 
 # --- Artefatti di release locali (non versionati) ---
 /dist-release/
+
+# --- Firma Android: la chiave privata non entra mai nel repository ---
+*.jks
+*.keystore
+signing.properties
+keystore.env
+/src-tauri/gen/android/.signing/
 
 # --- Symbol packs that are downloaded, not authored ---
 resources/symbol-packs/downloaded/

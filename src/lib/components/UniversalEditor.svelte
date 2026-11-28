@@ -3057,6 +3057,17 @@
         {/if}
         <button class="mini" onclick={() => (pagesOpen = false)} title="Riduci il pannello delle pagine">«</button>
       </div>
+      {#if mode === "edit" && docPage}
+        <!-- Comandi in alto: in basso sarebbero coperti dal pulsante
+             «Controlli», sempre sovraimpresso nell'angolo sinistro. -->
+        <div class="ueditor__page-tools">
+          <button class="mini" onclick={duplicatePage}>Duplica</button>
+          <button class="mini" onclick={() => movePage(-1)}>Su</button>
+          <button class="mini" onclick={() => movePage(1)}>Giù</button>
+          <button class="mini mini--danger" onclick={removePage}>Elimina</button>
+          <button class="mini" onclick={setHome}>Home</button>
+        </div>
+      {/if}
       {#each rendered.pages as item (item.id)}
         <button
           class="thumb"
@@ -3119,13 +3130,6 @@
         </button>
       {/each}
       {#if mode === "edit" && docPage}
-        <div class="ueditor__page-tools">
-          <button class="mini" onclick={duplicatePage}>Duplica</button>
-          <button class="mini" onclick={() => movePage(-1)}>Su</button>
-          <button class="mini" onclick={() => movePage(1)}>Giù</button>
-          <button class="mini mini--danger" onclick={removePage}>Elimina</button>
-          <button class="mini" onclick={setHome}>Home</button>
-        </div>
         <input class="ueditor__page-title" value={docPage.title} aria-label="Titolo della pagina" onchange={(event) => renamePage(event.currentTarget.value)} />
         <label class="ueditor__field">
           <span>Layout pagina</span>
@@ -3619,7 +3623,9 @@
   .ueditor__body { position: relative; }
   .ueditor__stage { position: relative; }
   .ueditor__pages-reopen { position: absolute; left: 8px; top: 8px; z-index: 25; }
-  .ueditor__pages { border-right: 1px solid var(--border, #d3d6e0); background: var(--surface, #fff); padding: 8px; overflow: auto; max-height: calc(100vh - 54px); }
+  /* Il pulsante «Controlli» resta fisso in basso a sinistra: lo spazio finale
+     evita che copra i comandi dell'ultima pagina. */
+  .ueditor__pages { border-right: 1px solid var(--border, #d3d6e0); background: var(--surface, #fff); padding: 8px 8px 72px; overflow: auto; max-height: calc(100vh - 54px); }
   .ueditor__pages-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
   .thumb { display: block; width: 100%; border: 2px solid transparent; border-radius: 6px; padding: 3px; margin-bottom: 6px; background: transparent; cursor: pointer; color: inherit; }
   .thumb--active { border-color: #2463eb; background: #eef4ff; }

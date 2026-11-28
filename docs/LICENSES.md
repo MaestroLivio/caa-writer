@@ -24,7 +24,7 @@ questo documento non la modifica, la segnala.
 | Documentazione | CC BY-NC-SA 4.0 | `README.md`, `docs/`, `Contesto.md` (locale) |
 | Template di risorse | CC BY-NC-SA 4.0 | `resources/templates/*.json` |
 | Pittogrammi originali (88 SVG) | CC BY-NC-SA 4.0, autori «CAA Writer contributors» | `resources/symbol-packs/core/svg/` |
-| Pittogrammi ARASAAC (intero catalogo italiano: 13.906) | CC BY-NC-SA 4.0, Sergio Palao / ARASAAC | `resources/symbol-packs/arasaac/svg/` |
+| Pittogrammi ARASAAC | CC BY-NC-SA 4.0, Sergio Palao / ARASAAC — **non nel repository**: cercati online e conservati nelle copie locali dell'utente | API `api.arasaac.org`, immagini `static.arasaac.org` |
 | Icone dell'applicazione | CC BY-NC-SA 4.0, generate da `scripts/generate_icons.py` | `src-tauri/icons/` |
 | Dizionario italiano originale | CC BY-NC-SA 4.0 | `resources/dictionaries/it-core.json` |
 | Modelli linguistici (Qwen2.5-1.5B, Qwen2.5-3B, SmolLM2-1.7B) | **Apache-2.0**; non sono inclusi nel repository | cartella `models/` dei dati utente |
@@ -34,11 +34,11 @@ questo documento non la modifica, la segnala.
 
 ## 3. Pittogrammi di terzi
 
-**ARASAAC è incluso** nel pacchetto `resources/symbol-packs/arasaac/`, perché l'intero progetto è
-distribuito con **CC BY-NC-SA 4.0**, la stessa licenza dei pittogrammi. Ogni simbolo porta autore
-(Sergio Palao), titolare dei diritti (ARASAAC — Governo di Aragona), licenza, URL della licenza e
-della fonte; i PNG ufficiali a 500 px sono incorporati in un contenitore SVG e la modifica è
-dichiarata nel manifest.
+**ARASAAC non è nel repository.** L'applicazione cerca i pittogrammi nella API pubblica ARASAAC e
+li conserva nelle copie locali dell'utente, perché l'intero progetto e i pittogrammi condividono la
+licenza **CC BY-NC-SA 4.0**. Ogni simbolo porta autore (Sergio Palao), titolare dei diritti
+(ARASAAC — Governo di Aragona), licenza, URL della licenza e della fonte; le copie locali derivano
+dai PNG ufficiali e la modifica è dichiarata nel manifest.
 
 Gli altri repertori con clausole diverse o non verificabili (Sclera, Mulberry, OpenSymbols, Global
 Symbols, Tawasol) **non sono inclusi** e si importano solo localmente, mantenendo la licenza della

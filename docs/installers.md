@@ -1,5 +1,25 @@
 # Release e installer
 
+## Versione web (PWA)
+
+La release contiene anche `CAA-Writer_<versione>_web.zip`: è la stessa
+interfaccia compilata per il browser (`npm run build:web`). Non è un installer:
+si scompatta in una cartella servita via HTTP o HTTPS.
+
+- Serve HTTPS (o `localhost`): senza un contesto sicuro il service worker non
+  si registra e la cache offline non funziona.
+- La cartella può stare alla radice del dominio o in una sottocartella: i
+  percorsi sono relativi (`base: "./"`).
+- Nel browser restano attive solo le funzioni realmente operabili: scrittura,
+  formattazione, impaginazione, «TUTTO MAIUSCOLE», stampa dalla finestra del
+  browser, lettura vocale di sistema e pittogrammi ARASAAC dalla API pubblica.
+  Le funzioni del motore nativo sono disabilitate con la spiegazione.
+- I pittogrammi ARASAAC richiedono la rete; senza connessione il testo resta
+  scrivibile e stampabile.
+- Per una verifica locale: `npm run build:web` e `npm run preview:web`
+  (anteprima su `http://localhost:4173`).
+
+
 ## Stato reale 0.16.6 (27 novembre 2026)
 
 La release GitHub [`v0.16.6`](https://github.com/MaestroLivio/caa-writer/releases/tag/v0.16.6)
@@ -451,26 +471,34 @@ stato eseguito.
 ChromeOS non ha un formato installer dedicato: le app Tauri girano come APK Android (ARC) o come
 applicazione Linux in Crostini. Non esiste un pacchetto «ChromeOS» separato e non va inventato.
 
+La build di distribuzione passa da `scripts/android_signing.py`, che firma con la
+chiave permanente del progetto, allinea l'APK (4 byte e pagine da 16 KiB) e
+verifica firma v1/v2/v3 e impronta del certificato:
+
 ```bash
-npm run tauri android init
-npm run tauri android build -- --apk
+npm run tauri android init                       # solo se manca il progetto generato
+python3 scripts/android_signing.py prepare       # applica la configurazione di firma
+python3 scripts/android_signing.py build         # APK firmato in dist-release/<versione>/
 ```
 
-Prerequisiti: JDK 17, Android SDK, NDK, target Rust `aarch64-linux-android`. Il job `android` del
-workflow è disponibile solo via `workflow_dispatch`. La prima esecuzione è stata bloccata dal
-pacchetto SDK legacy `tools`; la seconda ha inizializzato il progetto ma la compilazione Rust si è
-fermata perché `WebviewWindow::print()` non è disponibile su Android. È stato aggiunto un ramo
-Android che restituisce esplicitamente “stampa non disponibile su Android”.
+Prerequisiti: JDK 17, Android SDK, NDK 27, target Rust `aarch64-linux-android` e la
+chiave di release con i suoi secret. Procedura completa, backup e ripristino:
+[`ANDROID_SIGNING.md`](ANDROID_SIGNING.md).
 
-La build CI `45999020741` è terminata con successo. Ha prodotto
+I job `android` di `build.yml` e `release.yml` producono **solo APK firmati e
+verificati**; senza i secret `ANDROID_KEYSTORE_*` il job fallisce invece di
+pubblicare un artefatto non firmato. La release GitHub rifiuta la pubblicazione se
+l'APK manca, se compare un file `*unsigned*` o se il checksum non corrisponde.
+
+Storico: la build CI `45999020741` produsse
 [`app-universal-release-unsigned.apk`](https://github.com/MaestroLivio/caa-writer/actions/runs/45999020741)
 (61.189.386 byte; SHA-256
-`d32896c24dab6ab1a1dfe1a53cae876c8cfa6fd9a7e6286c153e354893e95cc9`).
-L'analisi dell'APK conferma package `org.caawriter.desktop`, versione `0.16.6`
-(version code `16006`). È un artefatto CI non firmato, non allegato alla release
-desktop e non ancora provato su dispositivo; per la distribuzione serve una chiave
-di firma. L'artefatto CI scade il 25 febbraio 2027. Su ChromeOS l'installazione
-richiede un dispositivo compatibile con ARC e il permesso di installare APK.
+`d32896c24dab6ab1a1dfe1a53cae876c8cfa6fd9a7e6286c153e354893e95cc9`), non
+installabile senza firma (`INSTALL_PARSE_FAILED_NO_CERTIFICATES`). L'APK non
+firmato resta allegato alla release `v0.16.6` già pubblicata e non è stato rimosso:
+la sostituzione avverrà con la prima release firmata. Su ChromeOS l'installazione
+richiede un dispositivo compatibile con ARC e il permesso di installare APK; non
+serve root, ADB o una firma manuale.
 
 ### Release GitHub (`release.yml`)
 

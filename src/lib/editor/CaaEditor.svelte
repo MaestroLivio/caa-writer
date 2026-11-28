@@ -34,7 +34,11 @@
   import type { UnitTokenLike } from "./units";
   import { completedSentenceBefore, lastSentence } from "./sentence";
   import type { FormattingState } from "./formatting";
-  import { api, demoAnalyze, isTauri } from "../api";
+  import { api, isTauri } from "../api";
+  import { webSymbolizeParagraph } from "../web/arasaac";
+  import type { SymbolLanguage } from "../web/arasaac";
+  import { get } from "svelte/store";
+  import { language } from "../i18n";
   import { isExplicitContent } from "../content-filter";
   import type { CaaMode, CaaToken, Intensity, Alternative } from "../types";
   import { classify, decisionUsable } from "../../lib/decision/client";
@@ -138,6 +142,69 @@
 
   const tokensByPid = new Map<string, CaaToken[]>();
   const analyzedSignature = new Map<string, string>();
+
+  // Scelte manuali nella PWA. Nel desktop l'override vive nel database; nel
+  // browser non esiste un database, quindi si conserva qui e si riapplica a
+  // ogni rianalisi: senza questo passaggio la scelta dell'utente sparirebbe
+  // al primo tasto premuto, violando la regola «l'IA propone, non decide».
+  const WEB_OVERRIDES_KEY = "caa.web.symbol-overrides.v1";
+  interface WebOverride {
+    surface: string;
+    symbol_id: string;
+    image: string | null;
+    svg: string | null;
+    label: string;
+  }
+  const webOverrides = new Map<string, WebOverride>();
+  function loadWebOverrides(): void {
+    if (isTauri()) return;
+    try {
+      const raw = localStorage.getItem(WEB_OVERRIDES_KEY);
+      const parsed = raw ? (JSON.parse(raw) as Record<string, WebOverride>) : {};
+      for (const [key, value] of Object.entries(parsed)) {
+        if (value && typeof value.symbol_id === "string") webOverrides.set(key, value);
+      }
+    } catch {
+      /* preferenze illeggibili: si riparte senza scelte manuali */
+    }
+  }
+  function saveWebOverrides(): void {
+    if (isTauri()) return;
+    try {
+      const out: Record<string, WebOverride> = {};
+      for (const [key, value] of webOverrides) out[key] = value;
+      localStorage.setItem(WEB_OVERRIDES_KEY, JSON.stringify(out));
+    } catch {
+      /* quota piena: le scelte restano valide per questa sessione */
+    }
+  }
+  const normalizeSurface = (value: string) =>
+    value.trim().toLocaleLowerCase("it-IT");
+
+  /// Rimette le scelte manuali sopra il risultato automatico.
+  function mergeWebOverrides(pid: string, tokens: CaaToken[]): CaaToken[] {
+    if (webOverrides.size === 0) return tokens;
+    return tokens.map((token) => {
+      const override = webOverrides.get(`${pid}:${token.index}`);
+      if (!override || normalizeSurface(override.surface) !== normalizeSurface(token.surface)) {
+        return token;
+      }
+      return {
+        ...token,
+        symbol_id: override.symbol_id,
+        pack_id: "arasaac-online",
+        image: override.image,
+        svg: override.svg,
+        symbol_label: override.label,
+        concept_label: override.label,
+        meaning: override.label,
+        strategy: "manual",
+        confidence: 1,
+        approximate: false,
+        locked: true,
+      };
+    });
+  }
   let debounce: ReturnType<typeof setTimeout> | null = null;
   let analyzing = false;
   let queued = false;
@@ -834,14 +901,18 @@
         try {
           const result = isTauri()
             ? await api.symbolizeParagraph(paragraph.text, options(paragraph))
-            : demoAnalyze(paragraph.text, paragraph.pid);
+            : await webSymbolizeParagraph(
+                paragraph.text,
+                paragraph.pid,
+                (get(language) === "en-GB" ? "en" : "it") as SymbolLanguage
+              );
           // Una risposta arrivata dopo che il testo è cambiato non deve
           // sovrascrivere la versione nuova.
           if (run !== analyzeSeq) return;
           const current = collectParagraphs().find((item) => item.pid === paragraph.pid);
           if (!current || signatureFor(current) !== signature) continue;
           analyzedSignature.set(paragraph.pid, signature);
-          tokensByPid.set(paragraph.pid, result.tokens);
+          tokensByPid.set(paragraph.pid, mergeWebOverrides(paragraph.pid, result.tokens));
           refreshDecorations();
         } catch (error) {
           if (run !== analyzeSeq) return;
@@ -1106,6 +1177,7 @@
   }
 
   onMount(() => {
+    loadWebOverrides();
     let state = EditorState.create({
       doc: initialDoc(),
       plugins: editorPlugins(),
@@ -1424,6 +1496,18 @@
       pid,
       tokens.map((token) => (token.index === index ? updated : token))
     );
+    // Nel browser la scelta va ricordata: la rianalisi riparte dal testo e
+    // senza override il pittogramma scelto tornerebbe quello automatico.
+    if (!isTauri()) {
+      webOverrides.set(`${pid}:${index}`, {
+        surface: current.surface,
+        symbol_id: alternative.symbol_id,
+        image: alternative.image ?? null,
+        svg: alternative.svg ?? null,
+        label: alternative.label,
+      });
+      saveWebOverrides();
+    }
     // La firma non corrisponde più al risultato mostrato: la prossima analisi
     // deve rileggere il paragrafo dal motore.
     analyzedSignature.delete(pid);

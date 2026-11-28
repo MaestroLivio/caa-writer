@@ -7,6 +7,8 @@
 //! 4. registrazione dei comandi.
 
 pub mod ai_engine;
+#[cfg(any(target_os = "android", test))]
+mod android_resources;
 pub mod asset_manager;
 pub mod automation;
 pub mod commands;
@@ -87,12 +89,20 @@ pub fn run() {
             let data_dir = app.path().app_data_dir().unwrap_or_else(|_| {
                 std::env::temp_dir().join("caa-writer")
             });
-            let resource_dir = app.path().resource_dir().ok();
-            let exe_dir = std::env::current_exe()
-                .ok()
-                .and_then(|p| p.parent().map(|p| p.to_path_buf()));
-            let resources =
-                paths::AppPaths::resolve_resources(resource_dir.as_deref(), exe_dir.as_deref());
+            let resources = {
+                #[cfg(target_os = "android")]
+                {
+                    android_resources::install(&data_dir)?
+                }
+                #[cfg(not(target_os = "android"))]
+                {
+                    let resource_dir = app.path().resource_dir().ok();
+                    let exe_dir = std::env::current_exe()
+                        .ok()
+                        .and_then(|p| p.parent().map(|p| p.to_path_buf()));
+                    paths::AppPaths::resolve_resources(resource_dir.as_deref(), exe_dir.as_deref())
+                }
+            };
             let app_paths = paths::AppPaths::new(data_dir, resources);
 
             match engine::Engine::new(app_paths) {

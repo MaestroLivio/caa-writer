@@ -137,13 +137,19 @@ jobs:
 
   # APK Android: copre anche ChromeOS, che esegue app Android (ARC) oppure
   # applicazioni Linux (Crostini). Non esiste un pacchetto "ChromeOS" separato.
-  # ATTENZIONE: job mai eseguito; richiede Android SDK/NDK e un progetto
-  # `tauri android init` valido.
+  # Il job è manuale, richiede Android SDK/NDK e i secret della chiave di
+  # firma (docs/ANDROID_SIGNING.md). Senza secret il job fallisce: non viene
+  # mai prodotto un APK non firmato destinato alla distribuzione.
   android:
-    name: APK Android (non firmato)
+    name: APK Android firmato
     needs: test
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    env:
+      CAA_ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      CAA_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      CAA_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      CAA_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
 
@@ -171,15 +177,20 @@ jobs:
 
       - run: npm ci
 
+      - name: Controlla i secret di firma
+        run: python3 scripts/android_signing.py check-secrets
+
       - name: Inizializza il progetto Android
         run: npm run tauri android init
 
-      - name: Build APK
-        run: npm run tauri android build -- --apk
+      - name: Build APK firmato, allineato e verificato
+        run: python3 scripts/android_signing.py build --from-env --output-dir artifacts
 
-      - name: Carica APK
+      - name: Carica solo APK firmati
         uses: actions/upload-artifact@v4
         with:
-          name: caa-writer-android-apk
-          path: src-tauri/gen/android/app/build/outputs/apk/**/*.apk
-          if-no-files-found: warn
+          name: caa-writer-android
+          path: |
+            artifacts/*.apk
+            artifacts/SHA256SUMS-android.txt
+          if-no-files-found: error

@@ -1,17 +1,28 @@
-# CAA Writer 0.16.6 — forme verbali e miniature
+# CAA Writer 0.16.7 — versione web con pittogrammi ARASAAC
 
-Data: 27 novembre 2026
+Data: 28 novembre 2026
 
 ## Modifiche
 
-- «Vorrei» e le altre forme flesse di «volere» vengono riconosciute come il
-  lemma `volere` / concetto `action.want`; il pittogramma viene applicato
-  automaticamente e resta modificabile.
-- La ricerca per affinità risolve le forme elencate nel paradigma al lemma.
-- La miniatura della pagina attiva viene rasterizzata dalla vista effettiva,
-  si aggiorna alle modifiche e ogni 10 secondi; l'SVG di stampa resta il ripiego.
+- **Versione web (PWA)**: pacchetto statico `CAA-Writer_0.16.7_web.zip` che
+  funziona nel browser senza il motore nativo. Va pubblicato su un host statico
+  con HTTPS: senza HTTPS il service worker (e quindi la cache offline) non è
+  disponibile.
+- **Solo funzioni reali nel browser**: scrittura, formattazione, impaginazione
+  del foglio, «TUTTO MAIUSCOLE», stampa tramite la finestra del browser,
+  lettura vocale di sistema e ricerca dei pittogrammi ARASAAC. Le funzioni del
+  motore Rust restano visibili ma disabilitate con la spiegazione, non
+  simulate.
+- **Pittogrammi ARASAAC online**, con credito Sergio Palao / Governo di
+  Aragona / CC BY-NC-SA 4.0; la ricerca manuale «Cerca pittogramma» applica la
+  scelta alla parola selezionata e la conserva.
+- **«TUTTO MAIUSCOLE» in tutta l'interfaccia**, non solo nel documento.
+- **Zoom bloccato** e impaginazione verificata su tablet (1024×768, 768×1024).
+- **Offline corretto**: la PWA si riapre senza rete dopo la prima visita.
 
 ## Verifiche
 
 Build, test e verifica dei bundle sono eseguiti dal workflow GitHub Actions
-`release` associato al tag `v0.16.6`.
+`release` associato al tag `v0.16.7`. La diagnostica funzionale della PWA è
+stata eseguita in Chromium e WebKit sulla build di produzione; dettagli in
+`docs/RELEASE_0_16_7.md`.

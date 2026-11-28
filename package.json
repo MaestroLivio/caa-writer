@@ -1,7 +1,7 @@
 {
   "name": "caa-writer",
   "private": true,
-  "version": "0.16.6",
+  "version": "0.16.7",
   "type": "module",
   "description": "Word processor CAA offline con motore semantico locale",
   "license": "CC-BY-NC-SA-4.0",
@@ -11,12 +11,18 @@
     "check": "svelte-check --tsconfig ./tsconfig.json --threshold error",
     "test:frontend": "node -e \"require('fs').rmSync('.test-build',{recursive:true,force:true})\" && tsc src/lib/editor/selection.ts src/lib/editor/units.ts src/lib/workspace/layout.ts src/lib/association/scope.ts src/lib/editor/sentence.ts src/lib/freeboard.ts src/lib/content-filter.ts src/lib/universal/text-sync.ts src/lib/universal/phrase.ts src/lib/universal/element-caa.ts src/lib/user-symbols.ts src/lib/decision/ranking.ts --rootDir src/lib --outDir .test-build --module esnext --target es2022 --moduleResolution bundler --skipLibCheck && node scripts/fix-test-build.mjs .test-build && node scripts/run-frontend-tests.mjs",
     "preview": "vite preview",
+    "build:web": "npm run check && vite build --config vite.config.web.ts",
+    "preview:web": "vite preview --config vite.config.web.ts --outDir dist-web",
     "dev:library": "node scripts/dev-library.mjs",
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build",
     "tauri:build:mac-arm": "tauri build --target aarch64-apple-darwin",
-    "tauri:build:mac-intel": "tauri build --target x86_64-apple-darwin"
+    "tauri:build:mac-intel": "tauri build --target x86_64-apple-darwin",
+    "android:signing:init": "python3 scripts/android_signing.py init",
+    "android:signing:prepare": "python3 scripts/android_signing.py prepare",
+    "android:signing:secret": "python3 scripts/android_signing.py export-secret",
+    "android:signed": "python3 scripts/android_signing.py build"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.0.0",

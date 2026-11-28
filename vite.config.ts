@@ -9,7 +9,9 @@ export default defineConfig({
     port: 1420,
     strictPort: true,
     host: "127.0.0.1",
-    watch: { ignored: ["**/src-tauri/**"] },
+    // I file AppleDouble `._*` del volume exFAT non sono sorgenti: ignorarli
+    // evita ricariche continue durante lo sviluppo.
+    watch: { ignored: ["**/src-tauri/**", "**/._*"] },
   },
   build: {
     target: "es2021",
