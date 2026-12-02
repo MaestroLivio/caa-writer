@@ -48,9 +48,18 @@ credito Sergio Palao / Governo di Aragona / CC BY-NC-SA 4.0.
 
 ## Verifiche
 
-- Build frontend (`npm run build`) e test TypeScript (`npm run test:frontend`).
-- Test Rust (`cargo test`), compresi i nuovi test che verificano che Global
-  Symbols resti spento senza entrambe le opzioni e che la ricerca non restituisca
-  il pacchetto `globalsymbols`.
-- Build dell'APK firmato, verifica di firma/allineamento e dimensione: riportate
-  nei log del workflow `release` del tag `v0.16.8`.
+- Build frontend (`npm run build`) e test TypeScript (`npm run test:frontend`,
+  75 test).
+- Test Rust (`cargo test --lib`, 333 test), compresi i nuovi test che verificano
+  che Global Symbols resti spento senza entrambe le opzioni e che la ricerca non
+  restituisca il pacchetto `globalsymbols`.
+- Banner verificato su Chromium headless nella build web: nessuna
+  sovrapposizione con il Ribbon a 1024×768 e a 390×844, nessuno scorrimento
+  orizzontale, «Disattiva ora» salva entrambe le opzioni a `false`.
+- APK universale costruito in locale con la chiave di release: 215.249.803 byte,
+  SHA-256 `2796191500bf6277e6daec4e88b6cc3a7c5aced8e81102a1634276ed181faf3f`,
+  firma v2/v3 verificata, allineamento a 4 byte e 16 KiB, 777 file di risorse
+  (147,6 MB) sotto `assets/`, ABI arm64-v8a, armeabi-v7a, x86, x86_64.
+  Installato e avviato su emulatore `medium_tablet` (android-35).
+- La release GitHub è prodotta dal workflow `release` del tag `v0.16.8`; gli
+  asset pubblicati riportano dimensione e SHA-256 della build ufficiale.
