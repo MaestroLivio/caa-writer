@@ -666,7 +666,7 @@
 
 <style>
   .library {
-    min-height: 100vh;
+    min-height: calc(100vh - var(--explicit-warning-height, 0px));
     display: flex;
     flex-direction: column;
     background: var(--bg, #f6f8fb);
@@ -703,7 +703,7 @@
     padding: 16px 12px 24px;
     border-right: 1px solid #dbe3ee;
     background: #fff;
-    max-height: calc(100vh - 74px);
+    max-height: calc(100vh - 74px - var(--explicit-warning-height, 0px));
     overflow: auto;
   }
   .side-item, .sub-item {

@@ -3613,7 +3613,7 @@
 {/if}
 
 <style>
-  .ueditor { min-height: 100vh; display: flex; flex-direction: column; background: var(--bg, #eef1f6); color: var(--text, #16161a); }
+  .ueditor { min-height: calc(100vh - var(--explicit-warning-height, 0px)); display: flex; flex-direction: column; background: var(--bg, #eef1f6); color: var(--text, #16161a); }
   .ueditor__bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 12px; background: var(--surface, #fff); border-bottom: 1px solid var(--border, #d3d6e0); position: sticky; top: 0; z-index: 30; }
   .ueditor__title { font-size: 1.05rem; font-weight: 650; min-width: 220px; border: 1px solid transparent; background: transparent; }
   .ueditor__badge { font-size: 0.7rem; padding: 3px 8px; border-radius: 999px; background: #e8eefc; color: #12234a; }
@@ -3625,7 +3625,7 @@
   .ueditor__pages-reopen { position: absolute; left: 8px; top: 8px; z-index: 25; }
   /* Il pulsante «Controlli» resta fisso in basso a sinistra: lo spazio finale
      evita che copra i comandi dell'ultima pagina. */
-  .ueditor__pages { border-right: 1px solid var(--border, #d3d6e0); background: var(--surface, #fff); padding: 8px 8px 72px; overflow: auto; max-height: calc(100vh - 54px); }
+  .ueditor__pages { border-right: 1px solid var(--border, #d3d6e0); background: var(--surface, #fff); padding: 8px 8px 72px; overflow: auto; max-height: calc(100vh - 54px - var(--explicit-warning-height, 0px)); }
   .ueditor__pages-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
   .thumb { display: block; width: 100%; border: 2px solid transparent; border-radius: 6px; padding: 3px; margin-bottom: 6px; background: transparent; cursor: pointer; color: inherit; }
   .thumb--active { border-color: #2463eb; background: #eef4ff; }
@@ -3715,7 +3715,7 @@
   .uel__cell-symbol { width: 60%; height: 55%; }
   .uel__lock { position: absolute; top: 2px; right: 3px; font-size: 0.65rem; }
   .uel__handle { position: absolute; right: -4px; bottom: -4px; width: 12px; height: 12px; border-radius: 50%; background: #2463eb; border: 2px solid #fff; cursor: nwse-resize; }
-  .ueditor__properties { border-left: 1px solid var(--border, #d3d6e0); background: var(--surface, #fff); padding: 10px; overflow: auto; max-height: calc(100vh - 54px); }
+  .ueditor__properties { border-left: 1px solid var(--border, #d3d6e0); background: var(--surface, #fff); padding: 10px; overflow: auto; max-height: calc(100vh - 54px - var(--explicit-warning-height, 0px)); }
   .ueditor__properties h3 { margin: 0 0 4px; font-size: 0.95rem; }
   .ueditor__properties h4 { margin: 12px 0 4px; font-size: 0.82rem; }
   .ueditor__field { display: flex; flex-direction: column; gap: 1px; margin-bottom: 5px; font-size: 0.72rem; }

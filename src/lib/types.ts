@@ -873,6 +873,12 @@ export interface DocumentSettings {
   /// Vero solo dopo una scelta esplicita dell'utente. Serve a migrare i
   /// documenti precedenti al nuovo default «contenuti espliciti nascosti».
   explicit_symbols_user_choice: boolean;
+  /// Fonte Global Symbols (repertorio inglese online). Disattivata per
+  /// impostazione predefinita: si può attivare solo insieme a
+  /// `show_explicit_symbols`, perché quel repertorio non è filtrato per
+  /// contenuti adatti ai bambini. Disattivando i contenuti espliciti, questa
+  /// opzione si disattiva con essi.
+  global_symbols: boolean;
   /// Simbolizzazione delle singole categorie grammaticali.
   symbolize_articles: boolean;
   symbolize_prepositions: boolean;
@@ -927,6 +933,7 @@ export const defaultSettings: DocumentSettings = {
   font_family: "",
   show_explicit_symbols: false,
   explicit_symbols_user_choice: false,
+  global_symbols: false,
   symbolize_articles: false,
   symbolize_prepositions: false,
   symbolize_conjunctions: false,

@@ -500,12 +500,17 @@ impl Database {
     ) -> DbResult<SearchResultPage> {
         let limit = limit.clamp(1, 200);
         let trimmed = query.trim();
+        let clause = self.global_symbols_clause();
         if trimmed.is_empty() {
-            let total: i64 = self.conn.query_row(
+            let count_sql = format!(
                 "SELECT COUNT(*) FROM symbols s JOIN symbol_packs p ON p.id = s.pack_id
-                 WHERE s.hide = 0 AND (?1 IS NULL OR s.pack_id = ?1)
+                 WHERE s.hide = 0{clause}
+                   AND (?1 IS NULL OR s.pack_id = ?1)
                    AND (?2 = 0 OR p.commercial_ok = 1)
-                   AND (?3 IS NULL OR s.collection_id = ?3)",
+                   AND (?3 IS NULL OR s.collection_id = ?3)"
+            );
+            let total: i64 = self.conn.query_row(
+                &count_sql,
                 params![
                     filters.pack_id,
                     filters.commercial_only as i64,
@@ -514,7 +519,7 @@ impl Database {
                 |row| row.get(0),
             )?;
             let sql = format!(
-                "{SYMBOL_SELECT} WHERE s.hide = 0 AND (?1 IS NULL OR s.pack_id = ?1)
+                "{SYMBOL_SELECT} WHERE s.hide = 0{clause} AND (?1 IS NULL OR s.pack_id = ?1)
                  AND (?2 = 0 OR p.commercial_ok = 1)
                  AND (?3 IS NULL OR s.collection_id = ?3)
                  ORDER BY CASE s.pack_id WHEN 'arasaac' THEN 0 WHEN 'globalsymbols' THEN 1 WHEN 'personal' THEN 2 WHEN 'core' THEN 3 ELSE 4 END,
@@ -547,7 +552,7 @@ impl Database {
         if !match_query.is_empty() {
             let sql = format!(
                 "{SYMBOL_SELECT} JOIN symbol_fts f ON f.symbol_id = s.id
-                 WHERE symbol_fts MATCH ?1 AND s.hide = 0
+                 WHERE symbol_fts MATCH ?1 AND s.hide = 0{clause}
                    AND (?2 IS NULL OR s.pack_id = ?2)
                    AND (?3 = 0 OR p.commercial_ok = 1)
                    AND (?4 IS NULL OR s.collection_id = ?4)
@@ -596,7 +601,7 @@ impl Database {
         // Ripiego LIKE: parole non indicizzate o forme parziali.
         let like = format!("%{}%", trimmed.to_lowercase());
         let sql = format!(
-            "{SYMBOL_SELECT} WHERE s.hide = 0 AND (lower(s.label) LIKE ?1 OR lower(IFNULL(s.meaning,'')) LIKE ?1)
+            "{SYMBOL_SELECT} WHERE s.hide = 0{clause} AND (lower(s.label) LIKE ?1 OR lower(IFNULL(s.meaning,'')) LIKE ?1)
              AND (?2 IS NULL OR s.pack_id = ?2) AND (?3 = 0 OR p.commercial_ok = 1)
              AND (?4 IS NULL OR s.collection_id = ?4)
              ORDER BY CASE s.pack_id WHEN 'arasaac' THEN 0 WHEN 'globalsymbols' THEN 1 WHEN 'personal' THEN 2 WHEN 'core' THEN 3 ELSE 4 END,
@@ -628,15 +633,18 @@ impl Database {
     }
 
     fn count_search(&self, match_query: &str, filters: &SymbolFilters) -> DbResult<i64> {
-        let sql = "SELECT COUNT(*) FROM symbol_fts f
+        let clause = self.global_symbols_clause();
+        let sql = format!(
+            "SELECT COUNT(*) FROM symbol_fts f
                    JOIN symbols s ON s.id = f.symbol_id
                    JOIN symbol_packs p ON p.id = s.pack_id
-                   WHERE symbol_fts MATCH ?1 AND s.hide = 0
+                   WHERE symbol_fts MATCH ?1 AND s.hide = 0{clause}
                      AND (?2 IS NULL OR s.pack_id = ?2)
                      AND (?3 = 0 OR p.commercial_ok = 1)
-                     AND (?4 IS NULL OR s.collection_id = ?4)";
+                     AND (?4 IS NULL OR s.collection_id = ?4)"
+        );
         let count: i64 = self.conn.query_row(
-            sql,
+            &sql,
             params![
                 match_query,
                 filters.pack_id,
@@ -1019,6 +1027,39 @@ impl Database {
             .flatten()
     }
 
+    /// Global Symbols è un repertorio esterno che può restituire materiale per
+    /// adulti. Resta attivo solo quando l'utente ha scelto **sia** «contenuti
+    /// espliciti» **sia** «Global Symbols» nelle preferenze (`ui.settings`):
+    /// un valore assente, illeggibile o incoerente vale disattivato. Il
+    /// controllo è nel motore, non solo nell'interfaccia, così anche la
+    /// simbolizzazione automatica e le importazioni restano coerenti.
+    pub fn global_symbols_enabled(&self) -> bool {
+        let Some(raw) = self.setting("ui.settings") else {
+            return false;
+        };
+        let Ok(value) = serde_json::from_str::<serde_json::Value>(&raw) else {
+            return false;
+        };
+        let flag = |name: &str| {
+            value
+                .get(name)
+                .and_then(|item| item.as_bool())
+                .unwrap_or(false)
+        };
+        flag("global_symbols") && flag("show_explicit_symbols")
+    }
+
+    /// Clausola SQL statica per escludere il repertorio Global Symbols quando
+    /// è disattivato. Non contiene input dell'utente: il testo è scelto solo
+    /// dal valore booleano, quindi non serve un parametro in più nelle query.
+    fn global_symbols_clause(&self) -> &'static str {
+        if self.global_symbols_enabled() {
+            ""
+        } else {
+            " AND s.pack_id <> 'globalsymbols'"
+        }
+    }
+
     /// Rimuove cache e statistiche d'uso (privacy, §30).
     pub fn clear_history(&self) -> DbResult<()> {
         self.conn.execute("DELETE FROM search_statistics", [])?;
@@ -1234,7 +1275,7 @@ mod tests {
 
     #[test]
     fn cleanup_hides_online_imports_that_extend_the_label() {
-        let mut db = Database::open_memory().unwrap();
+        let db = Database::open_memory().unwrap();
         db.conn
             .execute_batch(
                 "CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -1295,5 +1336,60 @@ mod tests {
         db.migrate().unwrap();
         db.set_setting("theme", "dark").unwrap();
         assert_eq!(db.setting("theme").as_deref(), Some("dark"));
+    }
+
+    #[test]
+    fn global_symbols_needs_both_explicit_and_provider_choice() {
+        let mut db = Database::open_memory().unwrap();
+        db.migrate().unwrap();
+        assert!(!db.global_symbols_enabled(), "senza preferenze è spento");
+        db.set_setting("ui.settings", r#"{"global_symbols":true}"#)
+            .unwrap();
+        assert!(!db.global_symbols_enabled(), "serve anche l'opzione espliciti");
+        db.set_setting("ui.settings", r#"{"show_explicit_symbols":true}"#)
+            .unwrap();
+        assert!(!db.global_symbols_enabled(), "i contenuti espliciti da soli non bastano");
+        db.set_setting(
+            "ui.settings",
+            r#"{"show_explicit_symbols":true,"global_symbols":true}"#,
+        )
+        .unwrap();
+        assert!(db.global_symbols_enabled());
+    }
+
+    #[test]
+    fn search_hides_global_symbols_until_enabled() {
+        let mut db = Database::open_memory().unwrap();
+        db.migrate().unwrap();
+        for (id, name) in [("core", "Core"), ("globalsymbols", "Global Symbols")] {
+            db.conn()
+                .execute(
+                    "INSERT INTO symbol_packs(id, name, version, commercial_ok, license, installed_at)
+                     VALUES (?1, ?2, '1', 1, 'CC BY-NC-SA 4.0', '2026-12-02')",
+                    rusqlite::params![id, name],
+                )
+                .unwrap();
+        }
+        for (id, pack) in [("core.cane", "core"), ("gs.cane", "globalsymbols")] {
+            db.conn()
+                .execute(
+                    "INSERT INTO symbols(id, pack_id, label, format, license, created_at)
+                     VALUES (?1, ?2, 'cane', 'svg', 'CC BY-NC-SA 4.0', '2026-12-02')",
+                    rusqlite::params![id, pack],
+                )
+                .unwrap();
+        }
+        let filters = SymbolFilters::default();
+        let hidden = db.search_symbols("cane", 50, 0, &filters).unwrap();
+        assert!(hidden.items.iter().all(|item| item.pack_id != "globalsymbols"));
+        assert!(hidden.items.iter().any(|item| item.pack_id == "core"));
+
+        db.set_setting(
+            "ui.settings",
+            r#"{"show_explicit_symbols":true,"global_symbols":true}"#,
+        )
+        .unwrap();
+        let visible = db.search_symbols("cane", 50, 0, &filters).unwrap();
+        assert!(visible.items.iter().any(|item| item.pack_id == "globalsymbols"));
     }
 }

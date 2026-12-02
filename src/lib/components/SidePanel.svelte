@@ -967,6 +967,15 @@
   async function loadEnglishAlternatives(word: string) {
     const clean = word.trim();
     if (!clean || !isTauri()) return;
+    // Global Symbols è l'unica fonte delle alternative inglesi ed è spento
+    // finché l'utente non lo abilita con i contenuti espliciti: non si avvia
+    // una richiesta che il motore rifiuterebbe.
+    if (!settings.global_symbols) {
+      englishTerm = "";
+      englishItems = [];
+      englishError = "";
+      return;
+    }
     const key = clean.toLocaleLowerCase();
     const failed = englishFailures.get(key);
     if (failed) {
@@ -1016,6 +1025,12 @@
   async function loadRemoteAlternatives(word: string) {
     const key = word.trim().toLocaleLowerCase("it");
     if (!key || !isTauri()) return;
+    // Questo percorso importa proprio i risultati Global Symbols: senza
+    // l'opzione attiva non deve partire.
+    if (!settings.global_symbols) {
+      remoteItems = [];
+      return;
+    }
     if (remoteCache.has(key)) {
       remoteItems = remoteCache.get(key) ?? [];
       return;
@@ -2915,6 +2930,29 @@
                 onUpdateSettings({ show_explicit_symbols: (event.currentTarget as HTMLInputElement).checked })}
             />
           </div>
+          {#if isTauri()}
+            <div class="settings-row">
+              <label for="global-symbols-toggle">Global Symbols (repertorio inglese online)</label>
+              <input
+                id="global-symbols-toggle"
+                type="checkbox"
+                checked={settings.global_symbols}
+                disabled={!settings.show_explicit_symbols}
+                onchange={(event) =>
+                  onUpdateSettings({ global_symbols: (event.currentTarget as HTMLInputElement).checked })}
+              />
+            </div>
+            <p class="hint">
+              Disattivato per impostazione predefinita: si attiva solo insieme ai contenuti
+              espliciti e si disattiva con essi. Global Symbols non è filtrato per l'infanzia.
+            </p>
+            {#if settings.show_explicit_symbols}
+              <p class="hint" role="status">
+                <strong>Attenzione:</strong> contenuti espliciti attivi. Disattivali qui quando non
+                servono.
+              </p>
+            {/if}
+          {/if}
         </section>
 
         <section class="panel-section">

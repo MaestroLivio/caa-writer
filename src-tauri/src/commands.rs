@@ -2356,7 +2356,15 @@ pub fn set_setting(state: State<'_, Engine>, key: String, value: String) -> Resu
     state
         .db()?
         .set_setting(&key, &value)
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    // Le preferenze `ui.settings` contengono anche l'attivazione di Global
+    // Symbols e dei contenuti espliciti: senza invalidare la cache, un
+    // paragrafo già simbolizzato potrebbe riproporre un simbolo della fonte
+    // appena disattivata.
+    if key == "ui.settings" {
+        state.clear_caches();
+    }
+    Ok(())
 }
 
 #[tauri::command]

@@ -434,6 +434,30 @@ import { resetDecisionStatus } from "../decision/client";
           esportazioni i termini sessuali o anatomici espliciti. Le scelte manuali non vengono
           cancellate; i contenuti espliciti vengono solo esclusi dalla vista e dalla stampa.
         </p>
+        {#if isTauri()}
+          <div class="row">
+            <label for="dlg-global-symbols">Global Symbols (repertorio inglese online)</label>
+            <input
+              id="dlg-global-symbols"
+              type="checkbox"
+              checked={settings.global_symbols}
+              disabled={!settings.show_explicit_symbols}
+              onchange={(event) => onUpdateSettings({ global_symbols: (event.currentTarget as HTMLInputElement).checked })}
+            />
+          </div>
+          <p class="hint">
+            Disattivato per impostazione predefinita. Si può attivare solo insieme a «Mostra
+            contenuti espliciti (adulti)», perché Global Symbols non è filtrato per l'infanzia.
+            Se disattivi i contenuti espliciti, Global Symbols viene disattivato con essi.
+          </p>
+          {#if settings.show_explicit_symbols}
+            <p class="hint" role="status">
+              <strong>Attenzione:</strong> i contenuti espliciti sono attivi e restano tali su ogni
+              schermata finché non li disattivi qui. Tienili attivi solo quando il contesto lo
+              richiede.
+            </p>
+          {/if}
+        {/if}
         <div class="row">
           <label for="dlg-sym-articles">Simbolizza articoli (il, lo, la, un…)</label>
           <input

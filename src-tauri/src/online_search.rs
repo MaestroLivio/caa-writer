@@ -130,6 +130,17 @@ pub fn delete_custom_provider(db: &Database, id: &str) -> Result<(), String> {
 
 pub fn providers_with_db(db: &Database) -> Vec<OnlineProviderInfo> {
     let mut out = providers();
+    // Global Symbols non è un provider sempre attivo: può restituire materiale
+    // per adulti e si abilita solo insieme ai contenuti espliciti. L'elenco
+    // mostrato nelle impostazioni deve dire la verità, non fingersi attivo.
+    if !db.global_symbols_enabled() {
+        for provider in out.iter_mut().filter(|p| p.id == PROVIDER_GLOBAL_SYMBOLS) {
+            provider.enabled = false;
+            provider.note = "Disattivato per impostazione predefinita: si abilita nelle impostazioni \
+                             solo insieme a «Mostra contenuti espliciti (adulti)»."
+                .to_string();
+        }
+    }
     for provider in custom_providers(db) {
         out.push(OnlineProviderInfo {
             id: provider.id,
@@ -968,6 +979,13 @@ pub fn search_global_symbols(db: &Database, term: &str) -> Result<OnlineResponse
     if query.is_empty() {
         return Err("termine inglese mancante".to_string());
     }
+    if !db.global_symbols_enabled() {
+        return Err(
+            "Global Symbols è disattivato. Si attiva nelle impostazioni solo insieme a \
+             «Mostra contenuti espliciti (adulti)»."
+                .to_string(),
+        );
+    }
     const CACHE_PROVIDER: &str = "global-symbols-eng";
     match fetch_global_symbols_in_language(query, "eng") {
         Ok(results) => {
@@ -1014,11 +1032,15 @@ pub fn search(
     // ARASAAC aveva almeno un risultato.
     // Wikimedia è disattivato su richiesta: le fotografie generiche non sono
     // pittogrammi CAA. Il provider resta elencato ma non viene interrogato.
-    let fetchers: [(&str, fn(&str) -> Result<OnlineResponse, String>); 3] = [
-        (PROVIDER_ARASAAC, fetch_arasaac),
-        (PROVIDER_GLOBAL_SYMBOLS, fetch_global_symbols),
-        (PROVIDER_OPENVERSE, fetch_openverse),
-    ];
+    // Global Symbols entra nell'elenco solo se l'utente lo ha abilitato
+    // insieme ai contenuti espliciti: è un repertorio non filtrato per
+    // l'infanzia.
+    let mut fetchers: Vec<(&str, fn(&str) -> Result<OnlineResponse, String>)> =
+        vec![(PROVIDER_ARASAAC, fetch_arasaac)];
+    if db.global_symbols_enabled() {
+        fetchers.push((PROVIDER_GLOBAL_SYMBOLS, fetch_global_symbols));
+    }
+    fetchers.push((PROVIDER_OPENVERSE, fetch_openverse));
     let mut combined: Vec<OnlineResult> = Vec::new();
     let mut warnings: Vec<String> = Vec::new();
     let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
@@ -1554,6 +1576,14 @@ pub fn save_result(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn global_symbols_search_is_refused_until_enabled() {
+        let mut db = Database::open_memory().unwrap();
+        db.migrate().unwrap();
+        let error = search_global_symbols(&db, "cane").unwrap_err();
+        assert!(error.contains("disattivato"), "errore inatteso: {error}");
+    }
 
     #[test]
     fn global_symbols_results_keep_license_and_author() {

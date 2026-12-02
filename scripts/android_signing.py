@@ -32,6 +32,7 @@ import shutil
 import string
 import subprocess
 import sys
+import zipfile
 from pathlib import Path
 from typing import Dict, List, Optional
 
@@ -139,6 +140,60 @@ tasks.configureEach {{
                 }}
             }}
         }}
+    }}
+}}
+// Le risorse del motore (dizionari, pittogrammi core, modelli, schede e
+// libreria) entrano nell'APK una sola volta, come asset: il motore Rust le
+// estrae al primo avvio. Prima erano incorporate con `include_bytes!` in ogni
+// libreria nativa, una per ABI, e l'APK universale arrivava a 675 MB.
+//
+// La cartella è "generata" e dichiarata con la Variant API: AGP non accetta
+// provider nel SourceSet e i task che leggono gli asset senza dipendenza
+// dichiarata (per esempio i report di lint) farebbero fallire la build.
+abstract class CaaCopyEngineResources : org.gradle.api.DefaultTask() {{
+    @get:org.gradle.api.tasks.InputDirectory
+    abstract val resourceRoot: org.gradle.api.file.DirectoryProperty
+
+    @get:org.gradle.api.tasks.OutputDirectory
+    abstract val outputDir: org.gradle.api.file.DirectoryProperty
+
+    @get:javax.inject.Inject
+    abstract val fileSystem: org.gradle.api.file.FileSystemOperations
+
+    @org.gradle.api.tasks.TaskAction
+    fun copyResources() {{
+        fileSystem.sync {{
+            from(resourceRoot)
+            into(outputDir.get().asFile)
+            include(
+                "dictionaries/**",
+                "symbol-packs/core/**",
+                "templates/**",
+                "boards/**",
+                "library/templates/**",
+                "library/boards/**",
+                "library/manifest.json"
+            )
+            // macOS ricrea `._*` di continuo su questo disco exFAT: senza
+            // esclusione finirebbero dentro l'APK.
+            exclude("**/._*", "**/.DS_Store")
+        }}
+    }}
+}}
+
+val caaEngineResources =
+    tasks.register<CaaCopyEngineResources>("caaCopyEngineResources") {{
+        resourceRoot.set(rootProject.layout.projectDirectory.dir("../../../resources"))
+        outputDir.set(layout.buildDirectory.dir("generated/caaAssets"))
+        description = "Copia le risorse del motore negli asset dell'APK."
+    }}
+
+androidComponents {{
+    onVariants {{ variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(
+            caaEngineResources,
+            CaaCopyEngineResources::outputDir
+        )
     }}
 }}
 {MARKER_END}
@@ -605,6 +660,42 @@ def apk_metadata(apk: Path, sdk: Optional[str]) -> Dict[str, str]:
     return metadata
 
 
+# Le risorse del motore viaggiano come asset dell'APK (una sola copia per
+# tutte le ABI). Se mancano l'app si installa ma non trova dizionari,
+# pittogrammi core e libreria: la verifica lo deve impedire prima del rilascio.
+ENGINE_ASSETS = (
+    "assets/caa-resources/dictionaries/it-core.json",
+    "assets/caa-resources/symbol-packs/core/manifest.json",
+    "assets/caa-resources/library/manifest.json",
+)
+
+
+def check_engine_assets(apk: Path) -> None:
+    with zipfile.ZipFile(apk) as archive:
+        names = set(archive.namelist())
+        missing = [name for name in ENGINE_ASSETS if name not in names]
+        if missing:
+            raise SigningError(
+                "risorse del motore assenti dall'APK: " + ", ".join(missing)
+            )
+        resources = [
+            info
+            for info in archive.infolist()
+            if info.filename.startswith("assets/caa-resources/")
+        ]
+        native = [
+            info for info in archive.infolist() if info.filename.startswith("lib/")
+        ]
+    abis = sorted({info.filename.split("/")[1] for info in native})
+    size = sum(info.file_size for info in resources) / 1048576
+    compressed = sum(info.compress_size for info in resources) / 1048576
+    print(
+        f"risorse del motore: {len(resources)} file, "
+        f"{size:.1f} MB ({compressed:.1f} MB compressi)"
+    )
+    print(f"librerie native: {', '.join(abis)}")
+
+
 def command_verify(args: argparse.Namespace) -> int:
     apk = Path(args.apk).expanduser().resolve()
     if not apk.is_file():
@@ -655,6 +746,7 @@ def command_verify(args: argparse.Namespace) -> int:
         echo=False,
     )
     print("allineamento: verificato (4 byte e pagine da 16 KiB)")
+    check_engine_assets(apk)
 
     metadata = apk_metadata(apk, args.sdk)
     if metadata:

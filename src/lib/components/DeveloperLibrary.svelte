@@ -493,7 +493,7 @@
     padding: 16px 12px;
     border-right: 1px solid #dbe3ee;
     background: #fff;
-    max-height: calc(100vh - 90px);
+    max-height: calc(100vh - 90px - var(--explicit-warning-height, 0px));
     overflow: auto;
   }
   .dev__side h2 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: #64748b; }

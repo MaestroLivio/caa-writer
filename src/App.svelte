@@ -138,6 +138,10 @@
 
   let toasts = $state<Toast[]>([]);
   let toastSeq = 0;
+  /// Altezza reale del banner dei contenuti espliciti: la pagina gli riserva
+  /// spazio invece di lasciarlo coprire l'interfaccia, anche su schermi
+  /// stretti dove il testo va a capo.
+  let explicitBannerHeight = $state(0);
   let dirty = $state(false);
   let externalChange = $state<{ path: string; removed: boolean; stamp: string | null; at: number } | null>(null);
   let docDiskStamp = $state<string | null>(null);
@@ -932,10 +936,17 @@
   }
 
   function patchSettings(patch: Partial<DocumentSettings>) {
-    const next = patch.show_explicit_symbols !== undefined
-      ? { ...patch, explicit_symbols_user_choice: true }
-      : patch;
-    settings = { ...settings, ...next };
+    const next: Partial<DocumentSettings> =
+      patch.show_explicit_symbols !== undefined
+        ? { ...patch, explicit_symbols_user_choice: true }
+        : patch;
+    const merged = { ...settings, ...next };
+    // Global Symbols è un repertorio esterno non filtrato per l'infanzia: non
+    // può restare attivo quando l'utente disattiva i contenuti espliciti. La
+    // regola vale in un solo punto (qui), così nessun percorso dell'interfaccia
+    // può lasciare le due opzioni in uno stato incoerente.
+    if (!merged.show_explicit_symbols) merged.global_symbols = false;
+    settings = merged;
     if (patch.speech_enabled !== undefined && native) {
       void api.setSetting("speech.enabled", String(patch.speech_enabled));
     }
@@ -953,6 +964,9 @@
     if (!merged.explicit_symbols_user_choice) {
       merged.show_explicit_symbols = false;
     }
+    // Global Symbols è attivo solo se l'utente ha scelto entrambe le opzioni;
+    // un valore mancante (installazioni precedenti) vale disattivato.
+    merged.global_symbols = merged.global_symbols === true && merged.show_explicit_symbols;
     // La modalità del testo libero è una sola: i simboli stanno sopra le
     // parole. I componenti della libreria possono avere un proprio layout,
     // ma l'impostazione globale non offre più varianti.
@@ -1025,6 +1039,18 @@
     URL.revokeObjectURL(url);
     toast("Copia di testo scaricata.", "info");
   }
+
+  $effect(() => {
+    const active = settings.show_explicit_symbols;
+    const root = document.documentElement;
+    root.style.setProperty(
+      "--explicit-warning-height",
+      `${active ? explicitBannerHeight + 2 : 0}px`
+    );
+    // L'attributo sul body riserva l'altezza del banner in ogni schermata
+    // (home, editor, libreria, modalità utente) e la toglie in stampa.
+    document.body.dataset.explicitWarning = String(active);
+  });
 
   $effect(() => {
     const root = document.documentElement;
@@ -5021,6 +5047,37 @@
   <title>{view === "editor" ? `${docTitle} · CAA Writer` : "CAA Writer"}</title>
 </svelte:head>
 
+{#if settings.show_explicit_symbols}
+  <!-- Avviso permanente: i contenuti espliciti restano una scelta consapevole
+       e riguardano anche la fonte Global Symbols, che non è filtrata per
+       l'infanzia. Il banner compare in ogni schermata e non si può chiudere
+       finché l'opzione resta attiva. -->
+  <div
+    class="explicit-warning"
+    role="alert"
+    bind:clientHeight={explicitBannerHeight}
+  >
+    <span class="explicit-warning__icon" aria-hidden="true">⚠</span>
+    <p class="explicit-warning__text">
+      <strong>Contenuti espliciti (adulti) attivi.</strong>
+      {#if native}
+        Global Symbols può mostrare materiale non adatto a bambini e a scuola. Se non ti serve,
+        disattiva l'opzione nelle impostazioni.
+      {:else}
+        I termini espliciti non vengono più esclusi da ricerca e stampa. Se non ti serve,
+        disattiva l'opzione nelle impostazioni.
+      {/if}
+    </p>
+    <div class="explicit-warning__actions">
+      <button class="btn btn--tiny" type="button" onclick={openSettingsPanel}>Impostazioni</button>
+      <button
+        class="btn btn--tiny btn--solid"
+        type="button"
+        onclick={() => patchSettings({ show_explicit_symbols: false })}>Disattiva ora</button>
+    </div>
+  </div>
+{/if}
+
   {#if startupUpdate?.software_available}
     <div class="update-banner" role="status">
       <div>
@@ -5864,6 +5921,7 @@
   <PackageManager
     requested={requestedPackages}
     {aiStatus}
+    globalSymbolsEnabled={settings.global_symbols}
     onStatusChange={refreshAiStatus}
     onToast={toast}
     onChanged={() => {

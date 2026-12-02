@@ -1159,7 +1159,7 @@
 
 <style>
   .user-editor {
-    height: 100vh;
+    height: calc(100vh - var(--explicit-warning-height, 0px));
     min-height: 0;
     display: flex;
     flex-direction: column;
@@ -1249,7 +1249,7 @@
     position: fixed;
     z-index: 120;
     height: min(78vh, 760px);
-    max-height: calc(100vh - 16px);
+    max-height: calc(100vh - 16px - var(--explicit-warning-height, 0px));
     box-shadow: 0 16px 40px rgba(15, 23, 42, 0.24);
   }
 
@@ -1553,7 +1553,7 @@
   @media (max-width: 980px) {
     .user-editor {
       height: auto;
-      min-height: 100vh;
+      min-height: calc(100vh - var(--explicit-warning-height, 0px));
       overflow: visible;
     }
     .user-editor__level-one,

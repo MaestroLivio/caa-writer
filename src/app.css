@@ -4274,6 +4274,64 @@ html[data-uppercase="true"] body * {
   gap: 6px;
 }
 
+/* Avviso permanente dei contenuti espliciti: compare in ogni schermata e non
+   si può chiudere finché l'opzione resta attiva. Il body gli riserva
+   l'altezza reale (variabile aggiornata dal componente), quindi non copre il
+   Ribbon né gli altri comandi. */
+.explicit-warning {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 190;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 8px 14px;
+  border-bottom: 2px solid #b45309;
+  background: #fef3c7;
+  color: #78350f;
+  font-size: 0.84rem;
+  box-shadow: 0 2px 8px rgba(120, 53, 15, 0.18);
+}
+
+body[data-explicit-warning="true"] {
+  padding-top: var(--explicit-warning-height, 0px);
+}
+
+/* La notifica di aggiornamento è in cima: con l'avviso espliciti attivo le
+   lascia il posto invece di sovrapporsi. */
+body[data-explicit-warning="true"] .update-banner {
+  top: var(--explicit-warning-height, 0px);
+}
+
+.explicit-warning__icon {
+  font-size: 1.1rem;
+  line-height: 1;
+}
+
+.explicit-warning__text {
+  flex: 1 1 320px;
+  min-width: 0;
+  margin: 0;
+}
+
+.explicit-warning__actions {
+  display: flex;
+  gap: 6px;
+}
+
+@media print {
+  .explicit-warning {
+    display: none !important;
+  }
+
+  body[data-explicit-warning="true"] {
+    padding-top: 0 !important;
+  }
+}
+
 /* Gestione utenti: elenco compatto dei soli materiali assegnati. */
 .profile-material {
   display: flex;

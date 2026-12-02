@@ -1,6 +1,6 @@
-# CAA Writer 0.16.7 — versione web con pittogrammi ARASAAC
+# CAA Writer 0.16.8 — Global Symbols solo con contenuti espliciti
 
-Data: 28 novembre 2026
+Data: 2 dicembre 2026
 
 > **⚠️ Versione in sviluppo iniziale (alfa): usala a tuo rischio, senza garanzie.**
 > Dettagli in [`DISCLAIMER.md`](../DISCLAIMER.md).
@@ -9,29 +9,27 @@ Data: 28 novembre 2026
 
 ## Modifiche
 
-- **Versione web (PWA)**: pacchetto statico `CAA-Writer_0.16.7_web.zip` che
-  funziona nel browser senza il motore nativo. Va pubblicato su un host statico
-  con HTTPS: senza HTTPS il service worker (e quindi la cache offline) non è
-  disponibile.
-- **Solo funzioni reali nel browser**: scrittura, formattazione, impaginazione
-  del foglio, «TUTTO MAIUSCOLE», stampa tramite la finestra del browser,
-  lettura vocale di sistema e ricerca dei pittogrammi ARASAAC. Le funzioni del
-  motore Rust restano visibili ma disabilitate con la spiegazione, non
-  simulate.
-- **Pittogrammi ARASAAC online**, con credito Sergio Palao / Governo di
-  Aragona / CC BY-NC-SA 4.0; la ricerca manuale «Cerca pittogramma» applica la
-  scelta alla parola selezionata e la conserva.
-- **«TUTTO MAIUSCOLE» in tutta l'interfaccia**, non solo nel documento.
-- **Zoom bloccato** e impaginazione verificata su tablet (1024×768, 768×1024).
-- **Offline corretto**: la PWA si riapre senza rete dopo la prima visita.
-- **APK Android firmato** con la chiave permanente del progetto (v2 e v3,
-  allineato a 16 KiB): si installa direttamente, senza Play Store. La build
-  locale ora sopravvive anche ai dischi exFAT, dove i file AppleDouble `._*`
-  facevano fallire R8.
+- **Global Symbols disattivato per impostazione predefinita.** Il repertorio
+  inglese online non è filtrato per l'infanzia e non viene più scaricato al
+  primo avvio.
+- **Si attiva solo con i contenuti espliciti.** Nelle impostazioni l'opzione
+  Global Symbols resta disabilitata finché «Mostra contenuti espliciti (adulti)»
+  non è attiva; disattivando quest'ultima, Global Symbols si disattiva con essa.
+- **Banner permanente.** Con i contenuti espliciti attivi compare un avviso in
+  ogni schermata, con i pulsanti per aprire le impostazioni o disattivarli
+  subito.
+- **Motore coerente.** Ricerca federata, alternative inglesi e risoluzione
+  automatica non interrogano Global Symbols e la ricerca locale non restituisce
+  il pacchetto `globalsymbols` finché l'opzione non è attiva. La cache dei
+  paragrafi viene invalidata al cambio delle preferenze.
+- **APK Android universale più leggero.** Le risorse del motore sono asset
+  dell'APK, presenti una sola volta invece che duplicate per ogni ABI, ed
+  estratte al primo avvio. L'APK resta universale.
+- **PWA aggiornata** con le stesse correzioni; nel browser i pittogrammi
+  arrivano dalla API pubblica ARASAAC.
 
 ## Verifiche
 
-Build, test e verifica dei bundle sono eseguiti dal workflow GitHub Actions
-`release` associato al tag `v0.16.7`. La diagnostica funzionale della PWA è
-stata eseguita in Chromium e WebKit sulla build di produzione; dettagli in
-`docs/RELEASE_0_16_7.md`.
+Build, test frontend/Rust e verifica dell'APK firmato sono eseguiti dal workflow
+GitHub Actions `release` del tag `v0.16.8`. I numeri reali di dimensione e
+SHA-256 sono pubblicati negli asset della release.

@@ -33,13 +33,6 @@
       required: true,
     },
     {
-      id: "symbols:globalsymbols",
-      name: "Global Symbols — tutti i risultati del lessico",
-      note: "Tutti i pittogrammi Global Symbols per ogni lemma del lessico, con autore, licenza e fonte.",
-      size: "a richiesta",
-      required: true,
-    },
-    {
       id: "semantic",
       name: "Motore semantico Horizon",
       note: "Rende immediata e accurata la scelta dei pittogrammi e dei suggerimenti. Senza questo modello il programma usa le sole regole deterministiche e lo dichiara.",
@@ -74,9 +67,10 @@
       <div>
         <h1 id="firstrun-title">Installazione dei componenti</h1>
         <p>
-          Il programma funziona offline. Al primo avvio scarica i cataloghi di pittogrammi,
-          il motore semantico e la voce neurale: servono tutti, quindi non sono
-          deselezionabili e l'editor si apre a installazione completata.
+          Il programma funziona offline. Al primo avvio scarica il catalogo ARASAAC, il motore
+          semantico e la voce neurale: servono tutti, quindi non sono deselezionabili e l'editor
+          si apre a installazione completata. Global Symbols non viene scaricato: è disattivato
+          per impostazione predefinita e si abilita solo insieme ai contenuti espliciti.
         </p>
       </div>
     </header>

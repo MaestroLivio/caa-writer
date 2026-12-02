@@ -12,7 +12,7 @@ materiali CAA, ABA e TEACCH. Applicazione desktop Tauri 2 (Rust + Svelte), pensa
 
 ## Stato attuale (verificare sempre su questa macchina)
 
-Versione in lavorazione: **0.16.7** (28 novembre 2026), non ancora pubblicata su GitHub.
+Versione in lavorazione: **0.16.8** (2 dicembre 2026), non ancora pubblicata su GitHub.
 
 Il software è in **sviluppo iniziale** e non va considerato stabile: vedi
 [`DISCLAIMER.md`](DISCLAIMER.md). La documentazione tecnica di stato — cosa è completo, cosa è

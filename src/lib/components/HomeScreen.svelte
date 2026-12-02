@@ -311,7 +311,7 @@
 
 <style>
   .home {
-    min-height: 100vh;
+    min-height: calc(100vh - var(--explicit-warning-height, 0px));
     display: flex;
     flex-direction: column;
     gap: 22px;

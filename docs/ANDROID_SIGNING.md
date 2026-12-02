@@ -127,6 +127,35 @@ configurazione Gradle generata li cancella anche prima di R8 e
 dell'impacchettamento (`minify*`, `package*`, `assemble*`). In alternativa si
 può lavorare su un percorso APFS, dove il problema non si presenta.
 
+## Risorse del motore dentro l'APK
+
+Il motore usa `std::fs` e non può leggere gli asset dello ZIP dell'APK
+direttamente: al primo avvio le risorse vengono estratte in
+`<dati app>/bundled-resources/<versione>` (`src-tauri/src/android_resources.rs`).
+
+Le risorse sono **asset dell'APK**, una sola copia per tutte le ABI:
+
+- Gradle le copia con il task `caaCopyEngineResources` (dichiarato alla Variant
+  API come cartella generata), filtrando `resources/` del repository su
+  `dictionaries`, `symbol-packs/core`, `templates`, `boards`,
+  `library/templates`, `library/boards` e `library/manifest.json`: 777 file,
+  circa 227 MB. Il resto di `resources/` (catalogo ARASAAC di sviluppo, voce,
+  runtime IA) resta fuori dall'APK.
+- Il motore Rust trova il percorso dell'APK leggendo `/proc/self/maps`
+  (`extractNativeLibs=false`: la libreria nativa è mappata dallo ZIP) e legge
+  gli asset con la libreria `zip`, senza JNI. Se un'installazione da App Bundle
+  mette la libreria in un APK di split, si usa l'APK che contiene davvero
+  `assets/dictionaries/it-core.json`.
+- Un'estrazione viene riusata solo se il marcatore `.complete` della versione e
+  i tre file richiesti esistono; altrimenti viene rifatta in una cartella di
+  staging e rinominata solo a fine lavoro.
+
+Prima le stesse risorse erano incorporate con `include_bytes!` nella libreria
+nativa: l'archivio veniva duplicato per ognuna delle quattro ABI e l'APK
+universale arrivava a 675 MB. `scripts/android_signing.py verify` controlla che
+i tre file richiesti siano davvero nell'APK e stampa numero e peso delle risorse
+incluse insieme alle ABI presenti.
+
 ## Dove finisce l'APK
 
 - Locale: `dist-release/<versione>/CAA-Writer_<versione>_android-universal.apk`

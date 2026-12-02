@@ -4,7 +4,7 @@
 // asset con hash vengono messi in cache alla prima richiesta. Le navigazioni
 // usano la rete e ricadono sull'index in cache, così l'app si apre anche
 // offline. Nessuna richiesta verso altri domini viene intercettata.
-const CACHE = "caa-writer-shell-v3";
+const CACHE = "caa-writer-shell-v4";
 const SHELL = [
   "./",
   "./index.html",

@@ -27,6 +27,9 @@
     onToast?: (message: string, kind?: "info" | "warn" | "error") => void;
     /// Avvia i download nel gestore globale con barra di avanzamento.
     onStartDownload?: (ids: string[]) => void;
+    /// Global Symbols è attivo solo con i contenuti espliciti: senza, il
+    /// pacchetto non può essere scaricato (il motore rifiuterebbe comunque).
+    globalSymbolsEnabled?: boolean;
   }
 
   let {
@@ -37,6 +40,7 @@
     onStatusChange,
     onToast,
     onStartDownload,
+    globalSymbolsEnabled = false,
   }: Props = $props();
 
   let catalog = $state<PackageCatalog | null>(null);
@@ -192,6 +196,11 @@
   async function download(item: PackageInfo) {
     error = "";
     report = "";
+    if (item.id === "symbols:globalsymbols" && !globalSymbolsEnabled) {
+      error =
+        "Global Symbols è disattivato: si abilita nelle impostazioni solo insieme a «Mostra contenuti espliciti (adulti)».";
+      return;
+    }
     if (onStartDownload) {
       onStartDownload([item.id]);
       report = `Download di «${item.name}» avviato. Segui la barra globale: non chiudere la finestra.`;
@@ -532,9 +541,16 @@
                   {/if}
                 {/if}
               {:else if item.id === "symbols:globalsymbols"}
-                <button class="btn btn--solid" disabled={busy === item.id} onclick={() => void download(item)}>
-                  {busy === item.id ? "Scaricamento…" : item.installed ? "Aggiorna copia locale" : "Scarica in locale"}
-                </button>
+                {#if globalSymbolsEnabled}
+                  <button class="btn btn--solid" disabled={busy === item.id} onclick={() => void download(item)}>
+                    {busy === item.id ? "Scaricamento…" : item.installed ? "Aggiorna copia locale" : "Scarica in locale"}
+                  </button>
+                {:else}
+                  <span class="hint">
+                    Disattivato. Si abilita nelle impostazioni solo insieme a «Mostra contenuti
+                    espliciti (adulti)»; senza, il motore non interroga questo repertorio.
+                  </span>
+                {/if}
                 {#if item.installed}
                   <button class="btn btn--danger" disabled={busy === item.id} onclick={() => void remove(item)}>
                     {pendingRemove === item.id ? "Conferma rimozione" : "Rimuovi"}

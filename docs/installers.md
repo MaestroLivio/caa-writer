@@ -28,6 +28,10 @@ Pages, HTTPS). Una seconda copia automatica della stessa build è su
   Le funzioni del motore nativo sono disabilitate con la spiegazione.
 - I pittogrammi ARASAAC richiedono la rete; senza connessione il testo resta
   scrivibile e stampabile.
+- Global Symbols non è disponibile nel browser. Nell'app desktop è disattivato
+  per impostazione predefinita e si può attivare solo insieme a «Mostra
+  contenuti espliciti (adulti)»; disattivando questi ultimi si disattiva con
+  essi.
 - Per una verifica locale: `npm run build:web` e `npm run preview:web`
   (anteprima su `http://localhost:4173`).
 

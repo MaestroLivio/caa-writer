@@ -346,6 +346,12 @@ pub fn download_arasaac(engine: &Engine, limit: usize) -> Result<PackageReport, 
 /// viene contata come non trovata, non inventata.
 pub fn download_globalsymbols(engine: &Engine, limit: usize) -> Result<PackageReport, String> {
     let db = engine.db()?;
+    if !db.global_symbols_enabled() {
+        return Err(
+            "Global Symbols è disattivato: attivalo nelle impostazioni insieme a «Mostra contenuti espliciti (adulti)»."
+                .to_string(),
+        );
+    }
     ensure_globalsymbols_pack(&db)?;
     let mut stmt = db
         .conn()
@@ -1053,6 +1059,12 @@ pub fn download_globalsymbols_all(
 ) -> Result<PackageReport, String> {
     let db = crate::database::Database::open(&engine.paths.db_path)
         .map_err(|error| error.to_string())?;
+    if !db.global_symbols_enabled() {
+        return Err(
+            "Global Symbols è disattivato: attivalo nelle impostazioni insieme a «Mostra contenuti espliciti (adulti)»."
+                .to_string(),
+        );
+    }
     ensure_globalsymbols_pack(&db)?;
     let mut stmt = db
         .conn()

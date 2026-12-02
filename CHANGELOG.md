@@ -4,7 +4,24 @@ Tutte le date sono in formato ISO (AAAA-MM-GG). Il progetto segue SemVer:
 `MAJOR` per cambi incompatibili del formato o delle preferenze, `MINOR` per
 funzionalità compatibili, `PATCH` per correzioni compatibili.
 
-## Non rilasciato
+## 0.16.8 — 2026-12-02
+
+### Global Symbols disattivato salvo contenuti espliciti
+
+- **Global Symbols è disattivato per impostazione predefinita** e non viene più
+  scaricato al primo avvio: quel repertorio non è filtrato per l'infanzia.
+- L'opzione «Global Symbols» nelle impostazioni si può attivare **solo** quando
+  «Mostra contenuti espliciti (adulti)» è attiva; disattivando quest'ultima,
+  Global Symbols si disattiva con essa. La regola è applicata in un solo punto
+  dell'interfaccia e verificata anche dal motore.
+- Il motore non interroga Global Symbols (ricerca federata, alternative
+  inglesi, risoluzione automatica) e non restituisce simboli del pacchetto
+  `globalsymbols` finché l'opzione non è attiva; quando le preferenze cambiano,
+  la cache dei paragrafi viene invalidata.
+- Con i contenuti espliciti attivi compare un **banner permanente in ogni
+  schermata**, con i pulsanti per aprire le impostazioni o disattivarli subito.
+- Il Gestore pacchetti spiega perché Global Symbols è disattivato e non ne
+  avvia il download senza l'opzione.
 
 ### APK Android firmati e installabili
 
@@ -24,6 +41,10 @@ funzionalità compatibili, `PATCH` per correzioni compatibili.
   `._*` che R8 legge come classi (`._Logger.class`) e che fermavano la build.
   La pulizia in `app/build.gradle.kts` ora avviene nei task Gradle giusti,
   compatibile con la cache di configurazione di Gradle 9.
+- **APK universale più leggero**: le risorse del motore (dizionari, pittogrammi
+  core, template, schede) non sono più incorporate nella libreria nativa con
+  `include_bytes!` e quindi duplicate per ogni ABI. Ora sono asset dell'APK,
+  presenti una sola volta, ed estratte nella cartella dati al primo avvio.
 
 ## 0.16.7 — 2026-11-28
 
