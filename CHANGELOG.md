@@ -4,6 +4,16 @@ Tutte le date sono in formato ISO (AAAA-MM-GG). Il progetto segue SemVer:
 `MAJOR` per cambi incompatibili del formato o delle preferenze, `MINOR` per
 funzionalità compatibili, `PATCH` per correzioni compatibili.
 
+## Non rilasciato
+
+### Correzioni
+
+- I nomi dei file MSI negli allegati GitHub usano i punti al posto degli spazi
+  («CAA.Writer_…»): il workflow ora normalizza i nomi prima di calcolare
+  `SHA256SUMS-windows-x64.txt`, così `sha256sum -c` trova davvero i file
+  pubblicati. Nella 0.16.8 il file dei checksum elencava ancora i nomi con lo
+  spazio.
+
 ## 0.16.8 — 2026-12-02
 
 ### Global Symbols disattivato salvo contenuti espliciti

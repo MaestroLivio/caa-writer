@@ -294,6 +294,16 @@ jobs:
           find "$BUNDLE" -type f \
             \( -name '*.msi' -o -name '*.deb' -o -name '*.AppImage' -o -name '*.rpm' \) \
             -exec cp {} artifacts/ \;
+          # GitHub sostituisce gli spazi nei nomi degli allegati con punti
+          # («CAA Writer_… .msi» diventa «CAA.Writer_….msi»): si normalizza qui,
+          # altrimenti `sha256sum -c SHA256SUMS-windows-x64.txt` non trova i file
+          # pubblicati.
+          for file in artifacts/*.msi; do
+            [ -e "$file" ] || continue
+            base=$(basename "$file")
+            normalized=${base// /.}
+            [ "$base" = "$normalized" ] || mv "$file" "artifacts/$normalized"
+          done
           if [ -z "$(find artifacts -type f -print -quit)" ]; then
             echo "nessun artefatto prodotto" >&2
             exit 1
