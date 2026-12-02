@@ -1,5 +1,10 @@
 # Release e installer
 
+> **⚠️ Software in sviluppo iniziale: scaricalo e usalo a tuo rischio.**
+> Molte funzioni sono incomplete o sperimentali, possono cambiare senza preavviso e possono
+> causare perdita di dati. Nessuna garanzia di funzionamento o idoneità a uno scopo, non è un
+> dispositivo medico. Termini completi in [`DISCLAIMER.md`](../DISCLAIMER.md).
+
 ## Versione web (PWA)
 
 **La PWA è pubblicata su <https://maestrolivio.github.io/CAAWriter/>** (GitHub

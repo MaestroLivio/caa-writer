@@ -1,14 +1,21 @@
 # CAA Writer
 
+> **⚠️ Progetto in sviluppo iniziale (alfa): scaricalo e usalo a tuo rischio.**
+> Molte funzioni sono incomplete, possono cambiare e possono contenere difetti che causano
+> **perdita di dati**. Il software è fornito «così com'è», senza garanzie di alcun tipo, e non è un
+> dispositivo medico. Conserva copie dei documenti importanti e prova le funzioni su materiali di
+> prova. Termini completi in [`DISCLAIMER.md`](DISCLAIMER.md).
+
 Videoscrittore con **simbolizzazione CAA assistita in italiano** e **Visual Resource Studio** per
 materiali CAA, ABA e TEACCH. Applicazione desktop Tauri 2 (Rust + Svelte), pensata per funzionare
 **offline** su Windows 10/11 e macOS, anche su computer con 4 GB di RAM, senza GPU dedicata.
 
 ## Stato attuale (verificare sempre su questa macchina)
 
-Ultima release locale: **0.14.0** (7 novembre 2026), non pubblicata su GitHub.
+Versione in lavorazione: **0.16.7** (28 novembre 2026), non ancora pubblicata su GitHub.
 
-Il software è in sviluppo attivo. La documentazione tecnica di stato — cosa è completo, cosa è
+Il software è in **sviluppo iniziale** e non va considerato stabile: vedi
+[`DISCLAIMER.md`](DISCLAIMER.md). La documentazione tecnica di stato — cosa è completo, cosa è
 parziale, quali test sono stati eseguiti e con quali risultati — vive in `Contesto.md`, che è
 **locale e non versionato**. In questo repository trovi solo la documentazione pubblica.
 

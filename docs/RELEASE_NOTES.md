@@ -2,6 +2,9 @@
 
 Data: 28 novembre 2026
 
+> **⚠️ Versione in sviluppo iniziale (alfa): usala a tuo rischio, senza garanzie.**
+> Dettagli in [`DISCLAIMER.md`](../DISCLAIMER.md).
+
 **PWA online: <https://maestrolivio.github.io/CAAWriter/>**
 
 ## Modifiche
