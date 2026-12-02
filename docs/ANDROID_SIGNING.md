@@ -139,7 +139,7 @@ Le risorse sono **asset dell'APK**, una sola copia per tutte le ABI:
   API come cartella generata), filtrando `resources/` del repository su
   `dictionaries`, `symbol-packs/core`, `templates`, `boards`,
   `library/templates`, `library/boards` e `library/manifest.json`: 777 file,
-  circa 227 MB. Il resto di `resources/` (catalogo ARASAAC di sviluppo, voce,
+  147,6 MB. Il resto di `resources/` (catalogo ARASAAC di sviluppo, voce,
   runtime IA) resta fuori dall'APK.
 - Il motore Rust trova il percorso dell'APK leggendo `/proc/self/maps`
   (`extractNativeLibs=false`: la libreria nativa è mappata dallo ZIP) e legge
@@ -152,7 +152,9 @@ Le risorse sono **asset dell'APK**, una sola copia per tutte le ABI:
 
 Prima le stesse risorse erano incorporate con `include_bytes!` nella libreria
 nativa: l'archivio veniva duplicato per ognuna delle quattro ABI e l'APK
-universale arrivava a 675 MB. `scripts/android_signing.py verify` controlla che
+universale arrivava a 675 MB. Le risorse finiscono sotto `assets/` senza
+prefisso aggiuntivo (`assets/dictionaries/…`, `assets/library/…`): è lo stesso
+percorso che legge il motore. `scripts/android_signing.py verify` controlla che
 i tre file richiesti siano davvero nell'APK e stampa numero e peso delle risorse
 incluse insieme alle ABI presenti.
 

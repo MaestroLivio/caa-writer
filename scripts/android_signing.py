@@ -663,10 +663,20 @@ def apk_metadata(apk: Path, sdk: Optional[str]) -> Dict[str, str]:
 # Le risorse del motore viaggiano come asset dell'APK (una sola copia per
 # tutte le ABI). Se mancano l'app si installa ma non trova dizionari,
 # pittogrammi core e libreria: la verifica lo deve impedire prima del rilascio.
+# AGP riceve la cartella generata come sorgente degli asset: il contenuto di
+# `resources/` finisce direttamente sotto `assets/` (niente prefisso
+# aggiuntivo), come legge `src-tauri/src/android_resources.rs`.
+ENGINE_ASSET_ROOTS = (
+    "assets/dictionaries/",
+    "assets/symbol-packs/",
+    "assets/templates/",
+    "assets/boards/",
+    "assets/library/",
+)
 ENGINE_ASSETS = (
-    "assets/caa-resources/dictionaries/it-core.json",
-    "assets/caa-resources/symbol-packs/core/manifest.json",
-    "assets/caa-resources/library/manifest.json",
+    "assets/dictionaries/it-core.json",
+    "assets/symbol-packs/core/manifest.json",
+    "assets/library/manifest.json",
 )
 
 
@@ -681,7 +691,7 @@ def check_engine_assets(apk: Path) -> None:
         resources = [
             info
             for info in archive.infolist()
-            if info.filename.startswith("assets/caa-resources/")
+            if info.filename.startswith(ENGINE_ASSET_ROOTS)
         ]
         native = [
             info for info in archive.infolist() if info.filename.startswith("lib/")
