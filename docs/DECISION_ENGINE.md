@@ -146,10 +146,13 @@ Task: `pictogram_disambiguation`, `communication_intent`, `semantic_category`,
   il restante 0,3. Senza indizi la regola non scatta e decide il modello.
 - I task didattici, emotivi, di catalogazione, coerenza e instradamento comandi
   restano sempre `suggest`: nessuna decisione pedagogica vincolante.
-- Le soglie predefinite sono prudenti (`suggest 0,05`, `apply 0,15`,
-  margine `0,37`, margine per applicare `0,55`) più margini per task, e
-  **provengono dalla calibrazione di Horizon Small**: non sono ancora state
-  ricalibrate su Horizon Large.
+- Le soglie sono state **ricalibrate su Horizon Large** con lo split di
+  calibrazione (451 campioni): pavimento assoluto `suggest 0,05`, `apply 0,15`;
+  margine globale `0,12` per suggerire e `0,44` per applicare, più margini per
+  task. La calibrazione mira a precisione >= 80% per i suggerimenti e >= 95%
+  per l'applicazione. `pictogram_disambiguation` mantiene un margine di
+  applicazione di 0,20 (sopra lo 0,01 misurato) perché è l'unico flusso che
+  modifica da solo il documento e le alternative reali sono più di due.
 
 ## 6. Comandi
 
@@ -201,9 +204,10 @@ installato dalla revisione bloccata e verificato con SHA-256.
 | Caricamento sessione ONNX | da ~2,6 s (file di 1,5 GB nella cache del sistema) a ~11,9 s a freddo dopo il download |
 | Prima classificazione in un processo nuovo | 2,6–11,9 s, `method = neural+rules`, `status = completed` |
 | Richieste successive (2 / 5 / 8 / 12 candidati) | circa 0,5 / 0,5–0,6 / 0,7–1,2 / 1,2 s, misurate con `caa-cli rpc` |
-| Corpus completo (649 casi) | 155 corretti, 9 errati, 485 astensioni; accuratezza 23,88%, copertura 25,27% |
-| Latenza media sul corpus | 680,75 ms per caso (Horizon Small: 109,6 ms) |
-| Holdout (196 casi) | 42 corretti, 1 errato, 153 astensioni; copertura 21,94%, precisione 97,67% |
+| Corpus completo (649 casi), soglie ricalibrate | 308 corretti, 52 errati, 289 astensioni; accuratezza 47,46%, copertura 55,47% |
+| Latenza media sul corpus | 658,67 ms per caso (Horizon Small: 109,6 ms) |
+| Holdout (196 casi), soglie ricalibrate | 89 corretti, 12 errati, 95 astensioni; copertura 51,53%, precisione 88,12%, accuratezza 45,41% |
+| Calibrazione in-sample (453 casi) | 218 corretti, 40 errati, 195 astensioni; copertura 56,95%, precisione 84,50% |
 | Disambiguazione dei pittogrammi | 35/35 sia con Large sia con Small |
 | Memoria (RSS, release macOS arm64) | 1,71–2,00 GB con sessione ONNX attiva (Small: ~779 MB) |
 | `decision.validate` sul corpus curato da 23 casi | 23/23, latenza media 27 ms (misura su Small) |
@@ -211,12 +215,14 @@ installato dalla revisione bloccata e verificato con SHA-256.
 I punteggi zero-shot non sono probabilità calibrate. Sul caso «pesca/frutto»
 il punteggio ibrido con Horizon Large è 0,7895 per «frutto» contro 0,1856 per
 «attività di pesca» (margine 0,60), misurato con la build release attuale; il
-valore assoluto non va presentato come percentuale di accuratezza. **Confronto onesto:** Large porta 8 risposte corrette in più su
-649 casi, non migliora il task usato in automatico (35/35 entrambi) e costa
-circa cinque volte lo spazio, sei volte la latenza e più del doppio della RAM.
-La sostituzione è una decisione di prodotto esplicita, non il risultato di un
-miglioramento misurato su tutti i flussi; il criterio di sostituzione è in
-`docs/PLAN_HORIZON.md`.
+valore assoluto non va presentato come percentuale di accuratezza.
+**Confronto onesto:** con le soglie ricalibrate Large ottiene 308 risposte
+corrette su 649 contro le 147 di Small (47,46% contro 22,65%); il task usato in
+automatico resta 35/35 per entrambi. Il prezzo è circa cinque volte lo spazio,
+sei volte la latenza e più del doppio della RAM. Le soglie di Small, applicate
+a Large, davano solo 23,88%: senza ricalibrazione il modello grande sembrava
+quasi inutile. La scelta di distribuire Large resta una decisione di prodotto;
+il criterio è in `docs/PLAN_HORIZON.md`.
 
 ## 8. Integrazione negli editor
 
@@ -226,7 +232,8 @@ scarto delle risposte obsolete:
 | Editor | File | Task | Comportamento |
 |---|---|---|---|
 | Digitazione | `src/lib/editor/CaaEditor.svelte` | `pictogram_disambiguation` | unico scheduler dopo 1,2 s di pausa; fino a 6 unità per passata; chiave `unit_key`, firma di frase e candidati, rilettura del token prima di applicare; cambia il simbolo solo con azione `apply` |
-| Composizione frase | `UniversalEditor.svelte` | `pictogram_disambiguation` | stesse regole, al massimo 6 unità per frase composta |
+| Composizione frase | `UniversalEditor.svelte` | `pictogram_disambiguation` | stesse regole, al massimo 6 unità per frase composta; pesi caricati all'apertura |
+| Revisione su richiesta | `App.svelte` (Ribbon «Verifica simboli») | `pictogram_disambiguation` | esamina fino a 12 unità del documento, elenca i suggerimenti con il margine e **non modifica nulla** |
 | Alternative del pittogramma | `SidePanel.svelte` | `pictogram_disambiguation` | riordina le alternative, mostra «suggerito»; non modifica il simbolo |
 | Ricerca nel pannello | `SidePanel.svelte` | `semantic_search_ranking` | riordina i risultati già recuperati |
 | Categoria semantica | `SidePanel.svelte` | `semantic_category` | mostra la categoria suggerita della parola |
@@ -240,9 +247,9 @@ scarto delle risposte obsolete:
 
 Con le soglie per task molte aree si astengono: è voluto. La UI mostra un
 suggerimento solo quando il margine supera la soglia del task e non visualizza
-percentuali non calibrate. Per esempio, una frase di `board_category` richiede
-margine 0,80: sotto quella soglia la UI non propone nulla e lascia la scelta
-manuale.
+percentuali non calibrate. Per esempio `board_category` richiede margine 0,12,
+`semantic_category` 0,42 e `learning_objective` 0,41: sotto quelle soglie la UI
+non propone nulla e lascia la scelta manuale.
 
 Le funzioni pure di riordino sono in `src/lib/decision/ranking.ts` e hanno test
 Node (`tests/frontend/decision-ranking.test.mjs`). Il client asincrono è in
@@ -251,9 +258,9 @@ dopo installazione/rimozione tramite l'evento `caa-decision-changed`.
 
 ## 9. Limiti dichiarati
 
-1. **Copertura moderata.** Sul corpus il sistema suggerisce il 21,9% dei casi
-   holdout, con precisione 97,7%. È una scelta deliberata: le aree deboli
-   (board category, parte degli obiettivi) si astengono invece di sbagliare.
+1. **Copertura e precisione.** Sul corpus il sistema suggerisce il 51,5% dei
+   casi holdout, con precisione 88,1%. Le aree deboli (board category, parte
+   degli obiettivi) restano quasi sempre in astensione.
 2. **Corpus sintetico.** I 649 casi sono scritti a mano ma non annotati da
    clinici o docenti; non sostituiscono un benchmark validato.
 3. **Task collegati ma non tutti applicativi.** Tutti i 15 task hanno un hook
@@ -268,8 +275,10 @@ dopo installazione/rimozione tramite l'evento `caa-decision-changed`.
    esterna. I pesi del modello (1,5 GB) non sono nel bundle e si installano
    dal Gestore pacchetti. Windows e Linux sono compilati dal workflow ma non
    eseguiti su hardware reale.
-8. **Soglie non ricalibrate.** La policy deriva da Horizon Small: con Large il
-   ranking cambia e le soglie restano provvisorie.
+8. **Soglie calibrate su corpus sintetico.** I margini vengono dal corpus
+   italiano curato, non da annotazioni cliniche; vanno riverificati su dati
+   reali prima di alzare la copertura. L'applicazione automatica resta
+   limitata alla disambiguazione dei pittogrammi.
 
 ## 10. Prossimi passi
 

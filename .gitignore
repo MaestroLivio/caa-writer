@@ -74,6 +74,10 @@ keystore.env
 resources/symbol-packs/downloaded/
 /scripts/.cache/
 
+# Copie locali di modelli e artefatti di misura (Horizon Large ~1,5 GB).
+# Restano sul volume del repository ma fuori da Git.
+/.local/
+
 # Motore vocale locale: runtime e voce non versionati
 /.voice-venv/
 /.image-venv/

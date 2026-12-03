@@ -31,7 +31,7 @@
     UniversalPage,
     UniversalStyle,
   } from "../types";
-  import { classify, decisionApplies, decisionUsable } from "../../lib/decision/client";
+  import { classify, decisionApplies, decisionUsable, warmupDecisionModel } from "../../lib/decision/client";
   import { charLength, isNeuralMethod } from "../../lib/decision/ranking";
 
   interface Props {
@@ -2264,6 +2264,9 @@
     if (isTauri()) {
       void api.documentRender(doc).then((value) => { if (value) rendered = value; }).catch(() => {});
       schedulePageSvgs(doc, 0);
+      // La prima composizione attende il modello Large: scaldarlo all'apertura
+      // dell'editor evita di pagare 2–12 s davanti all'utente.
+      void warmupDecisionModel();
     }
     pageSnapshotInterval = window.setInterval(() => {
       void captureCurrentPageSnapshot();

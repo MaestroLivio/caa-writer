@@ -25,21 +25,23 @@ pub struct ConfidencePolicy {
     pub apply_margin: f32,
 }
 
-/// Margini misurati per task sul corpus di calibrazione (precisione >= 0,80
-/// per suggerire, >= 0,95 per applicare). I task assenti usano i valori
-/// globali prudenti. `pictogram_disambiguation` ha un margine di applicazione
-/// più alto del misurato per non modificare simboli su margini fragili.
+/// Margini misurati su Horizon Large con lo split di calibrazione
+/// (precisione >= 0,80 per suggerire, >= 0,95 per applicare). I task assenti
+/// usano i valori globali. `pictogram_disambiguation` mantiene un margine di
+/// applicazione deliberatamente più alto (0,20) del misurato (0,01): è l'unico
+/// flusso che modifica da solo il documento e le alternative reali sono più di
+/// due, quindi non si applica su margini fragili.
 const TASK_MARGINS: &[(&str, f32, f32)] = &[
     ("pictogram_disambiguation", 0.01, 0.20),
-    ("communication_intent", 0.40, 0.49),
-    ("semantic_category", 0.51, 0.54),
-    ("board_category", 0.80, 0.85),
-    ("expressed_emotion", 0.06, 0.13),
-    ("exercise_type", 0.08, 0.08),
-    ("social_story_topic", 0.08, 0.08),
+    ("communication_intent", 0.01, 0.22),
+    ("semantic_category", 0.42, 0.53),
+    ("board_category", 0.12, 0.19),
+    ("expressed_emotion", 0.01, 0.06),
+    ("exercise_type", 0.05, 0.05),
+    ("social_story_topic", 0.01, 0.06),
     ("interactive_action", 0.01, 0.06),
-    ("layout_template", 0.01, 0.02),
-    ("learning_objective", 0.40, 0.50),
+    ("layout_template", 0.01, 0.06),
+    ("learning_objective", 0.41, 0.48),
 ];
 
 fn margins_for(task: DecisionTask, fallback: (f32, f32)) -> (f32, f32) {
@@ -52,14 +54,14 @@ fn margins_for(task: DecisionTask, fallback: (f32, f32)) -> (f32, f32) {
 
 impl Default for ConfidencePolicy {
     fn default() -> Self {
-        // Valori misurati sul corpus italiano (split di calibrazione).
+        // Valori misurati su Horizon Large (split di calibrazione).
         // Il pavimento assoluto resta basso perché la softmax fra molti
         // candidati comprime i punteggi; decide il margine.
         Self {
             suggest_threshold: 0.05,
             apply_threshold: 0.15,
-            min_margin: 0.37,
-            apply_margin: 0.55,
+            min_margin: 0.12,
+            apply_margin: 0.44,
         }
     }
 }
@@ -265,8 +267,8 @@ mod tests {
 
     #[test]
     fn task_margins_are_applied() {
-        assert_eq!(margins_for(DecisionTask::CommunicationIntent, (0.37, 0.55)), (0.40, 0.49));
-        assert_eq!(margins_for(DecisionTask::CommandRouting, (0.37, 0.55)), (0.37, 0.55));
+        assert_eq!(margins_for(DecisionTask::CommunicationIntent, (0.12, 0.44)), (0.01, 0.22));
+        assert_eq!(margins_for(DecisionTask::CommandRouting, (0.12, 0.44)), (0.12, 0.44));
     }
 
     #[test]

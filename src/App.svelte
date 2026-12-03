@@ -38,6 +38,8 @@
   import { recordRecent } from "./lib/recent";
   import { freeBoardFromLayout, freeBoardSpec } from "./lib/freeboard";
   import { api, isTauri } from "./lib/api";
+  import { classify, decisionUsable } from "./lib/decision/client";
+  import { charLength, isNeuralMethod } from "./lib/decision/ranking";
   import { isExplicitContent } from "./lib/content-filter";
   import { rasterizeSymbols } from "./lib/raster";
   import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -207,6 +209,7 @@
   /// sceglie di installarlo o di rimandare.
   let startupUpdate = $state<UpdateInfo | null>(null);
   let traceOpen = $state(false);
+  let semanticReviewBusy = $state(false);
   let sideIntent = $state<SideIntent | null>(null);
   let intentSeq = 0;
 
@@ -3811,6 +3814,120 @@
     }
   }
 
+  /// Verifica semantica su richiesta: esamina fino a 12 unità per volta e
+  /// mostra i suggerimenti del modello senza modificare il documento. È
+  /// distinta dal rerank automatico della digitazione (che resta limitato a
+  /// sei unità e applica solo le scelte sicure).
+  async function reviewSymbolsSemantic() {
+    if (semanticReviewBusy) return;
+    if (!native) {
+      toast("La verifica semantica richiede l'app desktop.", "warn");
+      return;
+    }
+    if (!settings.neural_context) {
+      toast("Il motore semantico è disattivato nelle impostazioni.", "warn");
+      return;
+    }
+    const all = editor?.getTokens();
+    if (!all || all.size === 0) {
+      toast("Nessuna parola da verificare.", "warn");
+      return;
+    }
+    const usable = await decisionUsable();
+    if (!usable) {
+      toast("Il modello semantico non è installato o non è pronto.", "warn");
+      return;
+    }
+    semanticReviewBusy = true;
+    toast("Verifica semantica dei simboli in corso…", "info");
+    try {
+      type ReviewEntry = {
+        token: CaaToken;
+        sentence: string;
+        candidates: { id: string; label: string }[];
+      };
+      const entries: ReviewEntry[] = [];
+      outer: for (const tokens of all.values()) {
+        for (const token of tokens) {
+          if (entries.length >= 12) break outer;
+          if (token.locked || token.hidden || token.is_punct || !token.symbol_id) continue;
+          if (token.alternatives.length < 1) continue;
+          const seen = new Set<string>();
+          const candidates: { id: string; label: string }[] = [];
+          const add = (id: string | null, label: string | null) => {
+            if (!id || seen.has(id)) return;
+            seen.add(id);
+            candidates.push({ id, label: (label || id).trim() || id });
+          };
+          add(token.symbol_id, token.meaning ?? token.symbol_label ?? token.surface);
+          for (const alternative of token.alternatives) {
+            add(alternative.symbol_id, alternative.meaning || alternative.label);
+          }
+          if (candidates.length < 2) continue;
+          const sentence =
+            tokens
+              .filter((item) => item.sentence_index === token.sentence_index && !item.is_punct)
+              .map((item) => item.surface)
+              .join(" ")
+              .trim() || token.surface;
+          entries.push({ token, sentence, candidates });
+        }
+      }
+      const lines: string[] = [];
+      let checked = 0;
+      for (const entry of entries) {
+        checked += 1;
+        const response = await classify({
+          task: "pictogram_disambiguation",
+          input: {
+            text: entry.sentence,
+            target: {
+              text: entry.token.surface,
+              start: 0,
+              end: charLength(entry.token.surface),
+            },
+          },
+          candidates: entry.candidates,
+          context: { cancel_key: `review:${entry.token.unit_key ?? entry.token.surface}` },
+          options: {
+            mode: "suggest",
+            multi_label: false,
+            priority: "medium",
+            timeout_ms: 8000,
+          },
+        });
+        if (
+          !response ||
+          response.status !== "completed" ||
+          !isNeuralMethod(response.metadata.method)
+        ) {
+          continue;
+        }
+        const selected = response.selected_candidate_id;
+        if (!selected || selected === entry.token.symbol_id) continue;
+        const top = response.ranked_candidates[0];
+        const second = response.ranked_candidates[1];
+        const margin = top && second ? Math.max(0, top.score - second.score) : 0;
+        lines.push(
+          `«${entry.token.surface}»: suggerito «${top?.label ?? selected}» (margine ${margin.toFixed(2)})`
+        );
+      }
+      report = {
+        title: "Verifica semantica dei simboli",
+        lines: [
+          `Unità esaminate: ${checked}${entries.length >= 12 ? " (limite di 12 per volta)" : ""}`,
+          `Suggerimenti: ${lines.length}`,
+          ...(lines.length
+            ? lines
+            : ["Nessun simbolo da correggere fra quelli esaminati."]),
+          "La verifica non modifica il documento: seleziona la parola per vedere e applicare il suggerimento.",
+        ],
+      };
+    } finally {
+      semanticReviewBusy = false;
+    }
+  }
+
   function applyPreset(preset: string) {
     if (preset === "essenziale") {
       patchSettings({
@@ -4528,6 +4645,7 @@
             cmd("show-units", "Mostra unità semantiche", "list-tree", () => openPanelTab("simbolo")),
             cmd("show-concepts", "Mostra concetti", "book-open", () => showReviewReport("semantic")),
             cmd("show-ambiguous", "Evidenzia ambiguità", "triangle-alert", () => showReviewReport("semantic")),
+            cmd("review-symbols", "Verifica simboli", "badge-check", () => void reviewSymbolsSemantic()),
             cmd("show-approx", "Mostra approssimativi", "circle-help", () => showReviewReport("coverage")),
           ]),
           group("review-coverage", "Copertura CAA", [

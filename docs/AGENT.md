@@ -922,6 +922,9 @@ caa-cli template build-all --sources templates/sources --out resources/library
 - Corpus di regressione/calibrazione: `tests/decision_corpus_500.json` (649
   casi, split 453/196). `decision.calibrate` restituisce margini globali e per
   task; `decision.validate` misura accuratezza, copertura, astensioni e latenza.
+  Soglie ricalibrate su Large: margine 0,12 per suggerire e 0,44 per applicare,
+  più margini per task. Corpus completo: 308/649 corrette (47,46%), holdout
+  51,5% di copertura e 88,1% di precisione.
 - Reranking durante la digitazione: attivo se `neural_context` è acceso e il
   modello è installato. Un solo scheduler in `CaaEditor.svelte`: dopo 1,2 s di
   pausa rilavora fino a 6 unità, con chiave `unit_key` e firma di frase e
@@ -933,6 +936,9 @@ caa-cli template build-all --sources templates/sources --out resources/library
   tabella, emozione), Story Studio, il Resource Studio, l'ispettore elemento,
   il browser della libreria (categoria, obiettivo, esercizio) e la console CLI
   usano il motore in modo asincrono. Tutti i 15 task hanno un hook UI.
+- Revisione su richiesta: Ribbon «Revisione > Semantica > Verifica simboli».
+  Esamina fino a 12 unità e mostra i suggerimenti senza applicarli. È pensata
+  per i documenti già scritti, dove il rerank automatico non è ancora passato.
 - Dettagli, limiti e risultati reali: `docs/DECISION_ENGINE.md`.
 ## 14. Pacchetti della libreria e aggiornamento per singolo pacchetto (0.16.0)
 

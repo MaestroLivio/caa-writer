@@ -43,26 +43,56 @@ La decisione di prodotto è sostituire Horizon Small con **Horizon Large**
 Apache-2.0) nello stesso pacchetto obbligatorio. Il download passa da circa
 302 MB a circa 1,5 GB; l'installazione rimuove i pesi del modello precedente.
 
-Misure reali con build release macOS arm64 e feature `onnx`, corpus di 649 casi:
+Misure reali con build release macOS arm64 e feature `onnx`, corpus di 649 casi.
+Horizon Large è stato valutato due volte: con le soglie calibrate su Small e,
+dopo la ricalibrazione, con le proprie.
 
-| Grandezza | Horizon Small | Horizon Large |
+| Grandezza | Horizon Small | Large, soglie Small | Large, soglie ricalibrate |
+|---|---|---|---|
+| Pesi quantizzati | 268.409.234 byte | 1.478.507.418 byte | 1.478.507.418 byte |
+| Risposte corrette | 147 / 649 (22,65%) | 155 / 649 (23,88%) | **308 / 649 (47,46%)** |
+| Errori | 17 | 9 | 52 |
+| Astensioni | 485 | 485 | 289 |
+| Copertura | 25,27% | 25,27% | **55,47%** |
+| Precisione sui suggeriti | 89,6% | 94,5% | 85,6% |
+| Latenza media per caso | 109,6 ms | 680,75 ms | 658,67 ms |
+| Holdout (196 casi) | 26,0% / 92,2% | 21,9% / 97,7% | **51,5% / 88,1%** |
+| Disambiguazione pittogrammi | 35/35 | 35/35 | 35/35 |
+| RSS con sessione attiva | ~779 MB | ~1,7–2,0 GB | ~1,7–2,0 GB |
+
+La lezione è che **le soglie contano più del modello**: applicando a Large i
+margini tarati su Small, il modello grande sembrava inutile (+8 risposte). Con
+la calibrazione eseguita su Large (451 campioni di calibrazione, verifica su
+196 casi holdout) l'accuratezza passa a 47,46% e la copertura al 55,47%, con una
+precisione dell'88,1% sui suggerimenti. Il task usato in automatico dall'editor
+(disambiguazione) resta 35/35 per entrambi. Large costa circa cinque volte lo
+spazio, sei volte la latenza e più del doppio della RAM: resta una scelta
+esplicita di prodotto, ma ora è anche sostenuta da misure favorevoli.
+
+Soglie: margine globale 0,12 per suggerire e 0,44 per applicare; per task
+`board_category` 0,12, `semantic_category` 0,42, `learning_objective` 0,41,
+`communication_intent` 0,01, e così via. `pictogram_disambiguation` conserva
+un margine di applicazione di 0,20, sopra lo 0,01 misurato, perché è l'unico
+flusso che modifica da solo il documento. Dettagli in
+`docs/DECISION_ENGINE.md` §5 e §7 e in `resources/decision/calibration.json`.
+
+### 1-ter. Altri usi del modello valutati (3 dicembre 2026)
+
+Con le soglie ricalibrate il modello è abbastanza affidabile per ampliarne
+l'uso. Sono stati valutati questi usi:
+
+| Uso | Decisione | Motivo |
 |---|---|---|
-| Pesi quantizzati | 268.409.234 byte | 1.478.507.418 byte |
-| Risposte corrette | 147 / 649 (22,65%) | 155 / 649 (23,88%) |
-| Errori | 17 | 9 |
-| Astensioni | 485 | 485 |
-| Latenza media per caso | 109,6 ms | 680,75 ms |
-| Holdout (196 casi) | copertura 26,0%, precisione 92,2% | copertura 21,9%, precisione 97,7% |
-| Disambiguazione pittogrammi | 35/35 | 35/35 |
-| RSS con sessione attiva | ~779 MB | ~1,7–2,0 GB |
+| Revisione semantica del documento su richiesta | **Implementato** | Ribbon «Revisione > Semantica > Verifica simboli»: esamina fino a 12 unità, elenca i suggerimenti con il margine, non modifica nulla. Usa il tempo dell'utente, non quello della digitazione. |
+| Scelta del simbolo durante la simbolizzazione | **Rimandato** | Una chiamata da ~0,7 s per parola renderebbe l'analisi inutilizzabile; il rerank successivo ottiene lo stesso risultato in background. |
+| Applicazione automatica estesa a tutti i task | **Rifiutato** | Violerebbe «l'IA propone, non decide» e la precisione per task non è uniforme. |
+| Rerank dei risultati ARASAAC online | **Rimandato** | I risultati arrivano dopo la ricerca e manca una frase di contesto affidabile; il guadagno non è misurato. |
+| Deduplica semantica dei simboli personali | **Rimandato** | Servono coppie annotate per misurare falsi positivi; con il corpus attuale non è verificabile. |
+| Predizione del prossimo pittogramma nel comunicatore | **Rifiutato** | Il modello è NLI, non un modello di linguaggio: non è addestrato a completare sequenze e produrrebbe suggerimenti non verificabili. |
+| Etichettatura automatica all'importazione | **Già coperta** | `content_cataloguing`, `learning_objective` ed `exercise_type` sono già disponibili su richiesta nel browser della libreria. |
 
-Il guadagno sul corpus è di 8 risposte corrette su 649; il task usato in
-automatico dall'editor (disambiguazione) resta 35/35 per entrambi. Large costa
-circa cinque volte lo spazio, sei volte la latenza e più del doppio della RAM.
-Questa è quindi una **scelta esplicita di prodotto**, non l'esito del criterio
-di sostituzione della sezione 2; le soglie di `policy.rs` restano quelle
-calibrate su Small e vanno rivalidate. Le misure complete sono in
-`docs/DECISION_ENGINE.md` §7 e `resources/decision/calibration.json`.
+La revisione su richiesta è l'unico uso nuovo applicato in questa release; gli
+altri restano dichiarati come non implementati, non simulati.
 
 ## 1. Correttezza e integrazione
 
