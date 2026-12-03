@@ -13,6 +13,22 @@ funzionalità compatibili, `PATCH` per correzioni compatibili.
   `SHA256SUMS-windows-x64.txt`, così `sha256sum -c` trova davvero i file
   pubblicati. Nella 0.16.8 il file dei checksum elencava ancora i nomi con lo
   spazio.
+- **«amo» non è più l'amo da pesca quando il contesto parla d'amore.** Il
+  lessico ha ora il verbo «amare» e il nome «amo» (gancio da pesca) come
+  concetti distinti, con indizi di contesto: «Io amo la pizza» riceve il
+  pittogramma di *amare*, «Vado a pescare con l'amo» quello del gancio. La
+  scelta resta deterministica e offline.
+- **«mi piace» non riceve più il pittogramma «non mi piace».** «mi piace» e
+  «non mi piace» sono espressioni del lessico con concetti e pittogrammi
+  distinti (ARASAAC «piacere» e «non gradire»); la forma negativa non viene
+  più scelta per la frase affermativa.
+- **Il pittogramma scelto a mano resta fermo mentre si scrive.** La scelta
+  ora viene salvata nella stessa unità (simbolo, blocco, visibilità,
+  modificatori) anche nell'app desktop; la chiave dell'unità è legata alla
+  parola e alla sua occorrenza, non all'indice, quindi scrivere all'inizio del
+  paragrafo non sposta più il pittogramma bloccato su un'altra parola.
+  Sbloccare l'unità ripristina il risultato automatico. Le chiavi salvate
+  dalle versioni precedenti restano valide finché la parola non cambia.
 
 ## 0.16.8 — 2026-12-02
 

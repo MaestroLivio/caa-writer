@@ -533,6 +533,13 @@ Le preferenze manuali hanno cinque ambiti:
 Nessun ambito sovrascrive un blocco manuale; l'ordine è documento > profilo >
 contesto > globale > vocabolario.
 
+La scelta per occorrenza usa la chiave stabile `tokens[].unit_key`
+(`paragrafo:parola_normalizzata:occorrenza`), non `paragrafo:indice`: scrivere
+all'inizio del paragrafo sposta gli indici ma non la chiave, quindi il
+pittogramma bloccato resta sulla stessa parola. Le chiavi salvate dalle
+versioni precedenti (`paragrafo:indice`) restano valide finché la parola
+coincide. Sbloccare l'unità riporta il simbolo al risultato automatico.
+
 ## 8quinquies. Comunicatore, foglio libero ed editor Utilizzatore
 
 - `build_layout` accetta elementi con `spoken_text` e `action`. Le azioni ammesse sono

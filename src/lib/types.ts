@@ -141,6 +141,9 @@ export interface WordAffinity {
 
 export interface CaaToken {
   index: number;
+  /// Chiave stabile dell'unità nel paragrafo (parola + occorrenza): non
+  /// cambia quando la digitazione sposta gli indici delle parole successive.
+  unit_key?: string;
   surface: string;
   start: number;
   end: number;

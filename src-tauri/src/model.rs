@@ -283,6 +283,11 @@ pub struct WordAffinity {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CaaToken {
     pub index: usize,
+    /// Chiave stabile dell'unità nel paragrafo: sopravvive alla digitazione
+    /// prima della parola, che invece sposta l'indice. Formato:
+    /// `<paragraph_id>:<parola normalizzata>:<occorrenza>`.
+    #[serde(default)]
+    pub unit_key: String,
     pub surface: String,
     pub start: usize,
     pub end: usize,

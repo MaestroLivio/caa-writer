@@ -1,6 +1,6 @@
-# CAA Writer 0.16.8 — Global Symbols solo con contenuti espliciti
+# CAA Writer 0.16.9 — Significati giusti e scelte manuali stabili
 
-Data: 2 dicembre 2026
+Data: 3 dicembre 2026
 
 > **⚠️ Versione in sviluppo iniziale (alfa): usala a tuo rischio, senza garanzie.**
 > Dettagli in [`DISCLAIMER.md`](../DISCLAIMER.md).
@@ -9,27 +9,24 @@ Data: 2 dicembre 2026
 
 ## Modifiche
 
-- **Global Symbols disattivato per impostazione predefinita.** Il repertorio
-  inglese online non è filtrato per l'infanzia e non viene più scaricato al
-  primo avvio.
-- **Si attiva solo con i contenuti espliciti.** Nelle impostazioni l'opzione
-  Global Symbols resta disabilitata finché «Mostra contenuti espliciti (adulti)»
-  non è attiva; disattivando quest'ultima, Global Symbols si disattiva con essa.
-- **Banner permanente.** Con i contenuti espliciti attivi compare un avviso in
-  ogni schermata, con i pulsanti per aprire le impostazioni o disattivarli
-  subito.
-- **Motore coerente.** Ricerca federata, alternative inglesi e risoluzione
-  automatica non interrogano Global Symbols e la ricerca locale non restituisce
-  il pacchetto `globalsymbols` finché l'opzione non è attiva. La cache dei
-  paragrafi viene invalidata al cambio delle preferenze.
-- **APK Android universale più leggero.** Le risorse del motore sono asset
-  dell'APK, presenti una sola volta invece che duplicate per ogni ABI, ed
-  estratte al primo avvio. L'APK resta universale.
-- **PWA aggiornata** con le stesse correzioni; nel browser i pittogrammi
-  arrivano dalla API pubblica ARASAAC.
+- **«amo» non è più l'amo da pesca quando il contesto parla d'amore.** «Io
+  amo la pizza» riceve il pittogramma del verbo *amare*; «Vado a pescare con
+  l'amo» riceve quello del gancio da pesca. La scelta è deterministica,
+  offline e spiegabile: il lessico ha due concetti distinti con indizi di
+  contesto.
+- **«mi piace» non riceve più il pittogramma «non mi piace».** Le due
+  espressioni hanno concetti e pittogrammi distinti; la forma negativa non
+  viene più associata automaticamente alla frase affermativa.
+- **Il pittogramma scelto a mano resta fermo mentre si scrive.** La scelta
+  viene salvata nell'unità (simbolo, blocco, visibilità, modificatori) anche
+  nell'app desktop. La chiave dell'unità ora dipende dalla parola e dalla sua
+  occorrenza, non dall'indice: scrivere all'inizio del paragrafo non sposta
+  più il pittogramma bloccato su un'altra parola. Sbloccare l'unità ripristina
+  il risultato automatico; le chiavi salvate dalle versioni precedenti restano
+  valide finché la parola non cambia.
 
 ## Verifiche
 
 Build, test frontend/Rust e verifica dell'APK firmato sono eseguiti dal workflow
-GitHub Actions `release` del tag `v0.16.8`. I numeri reali di dimensione e
+GitHub Actions `release` del tag `v0.16.9`. I numeri reali di dimensione e
 SHA-256 sono pubblicati negli asset della release.

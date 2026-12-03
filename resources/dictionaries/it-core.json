@@ -1,5 +1,5 @@
 {
-  "version": 8,
+  "version": 9,
   "language": "it",
   "description": "Lessico italiano per CAA Writer. Un concetto = un significato; un lemma può avere più concetti. Le 'cues' guidano la disambiguazione deterministica (Livello 3) e servono da contesto per il reranking LLM opzionale.",
   "domains": {
@@ -1536,6 +1536,146 @@
       }
     },
     {
+      "id": "emotion.love",
+      "label": "amare",
+      "meaning": "provare affetto o amore per qualcuno o qualcosa",
+      "category": "emozioni",
+      "broader": null,
+      "pos": "verb",
+      "symbol": null,
+      "cues": {
+        "prefer": [
+          "io",
+          "ti",
+          "amo",
+          "amore",
+          "voglio",
+          "bene",
+          "mamma",
+          "papà",
+          "famiglia",
+          "fratello",
+          "sorella",
+          "nonna",
+          "nonno",
+          "amico",
+          "amica",
+          "cane",
+          "gatto",
+          "pizza",
+          "gelato",
+          "musica",
+          "film",
+          "libro",
+          "scuola",
+          "vacanza",
+          "bacio",
+          "abbraccio"
+        ],
+        "avoid": [
+          "pescare",
+          "pesco",
+          "peschi",
+          "pesca",
+          "pescato",
+          "pescando",
+          "lenza",
+          "verme",
+          "canna",
+          "rete",
+          "pescatore"
+        ]
+      },
+      "symbol_ref": "arasaac.picto.6600"
+    },
+    {
+      "id": "emotion.like",
+      "label": "mi piace",
+      "meaning": "provare piacere per qualcosa o qualcuno",
+      "category": "emozioni",
+      "broader": null,
+      "pos": "mwe",
+      "symbol": null,
+      "cues": {
+        "prefer": [
+          "piacere",
+          "piace",
+          "piacevole",
+          "gradire"
+        ],
+        "avoid": [
+          "non",
+          "disprezzare",
+          "odiare"
+        ]
+      },
+      "symbol_ref": "arasaac.picto.21917"
+    },
+    {
+      "id": "emotion.dislike",
+      "label": "non mi piace",
+      "meaning": "non provare piacere per qualcosa o qualcuno",
+      "category": "emozioni",
+      "broader": null,
+      "pos": "mwe",
+      "symbol": null,
+      "cues": {
+        "prefer": [
+          "non"
+        ],
+        "avoid": []
+      },
+      "symbol_ref": "arasaac.picto.22005"
+    },
+    {
+      "id": "object.fish_hook",
+      "label": "amo",
+      "meaning": "il piccolo gancio di metallo usato per pescare",
+      "category": "oggetti",
+      "broader": null,
+      "pos": "noun",
+      "symbol": null,
+      "cues": {
+        "prefer": [
+          "pescare",
+          "pesco",
+          "peschi",
+          "pesca",
+          "pescato",
+          "pescando",
+          "lenza",
+          "verme",
+          "canna",
+          "rete",
+          "barca",
+          "pescatore",
+          "gancio",
+          "comprato",
+          "compro",
+          "comprare",
+          "comprando",
+          "negozio",
+          "oggetto",
+          "scatola",
+          "nuovo"
+        ],
+        "avoid": [
+          "io",
+          "ti",
+          "amore",
+          "mamma",
+          "papà",
+          "famiglia",
+          "pizza",
+          "gelato",
+          "musica",
+          "film",
+          "scuola"
+        ]
+      },
+      "symbol_ref": "arasaac.picto.5906"
+    },
+    {
       "id": "time.now",
       "label": "adesso",
       "meaning": "in questo momento",
@@ -2902,6 +3042,21 @@
       ]
     },
     {
+      "lemma": "amare",
+      "pos": "verb",
+      "concepts": [
+        "emotion.love"
+      ]
+    },
+    {
+      "lemma": "amo",
+      "pos": "noun",
+      "gender": "m",
+      "concepts": [
+        "object.fish_hook"
+      ]
+    },
+    {
       "lemma": "dormire",
       "pos": "verb",
       "concepts": [
@@ -3859,6 +4014,28 @@
     }
   ],
   "mwe": [
+    {
+      "form": "mi piace",
+      "variants": [
+        "mi piacciono",
+        "mi piaceva",
+        "mi piacevano",
+        "mi è piaciuto",
+        "mi sono piaciuti"
+      ],
+      "concept": "emotion.like"
+    },
+    {
+      "form": "non mi piace",
+      "variants": [
+        "non mi piacciono",
+        "non mi piaceva",
+        "non mi piacevano",
+        "non mi è piaciuto",
+        "non mi sono piaciuti"
+      ],
+      "concept": "emotion.dislike"
+    },
     {
       "form": "lavarsi i denti",
       "variants": [

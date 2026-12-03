@@ -408,13 +408,24 @@ export const api = {
 export function demoAnalyze(text: string, paragraphId: string): ParagraphResult {
   const tokens: CaaToken[] = [];
   const regex = /[\p{L}\p{N}']+|[.,!?;:]/gu;
+  const occurrences = new Map<string, number>();
   let match: RegExpExecArray | null;
   let index = 0;
   while ((match = regex.exec(text)) !== null) {
     const surface = match[0];
     const isPunct = /^[.,!?;:]$/.test(surface);
+    // Stessa chiave stabile del motore Rust: parola normalizzata + numero
+    // di occorrenza, così la scelta manuale non si perde se gli indici
+    // cambiano durante la digitazione.
+    const normalized = surface
+      .replace(/[\u2019\u02bc`´]/g, "'")
+      .normalize("NFC")
+      .toLocaleLowerCase("it-IT");
+    const occurrence = occurrences.get(normalized) ?? 0;
+    occurrences.set(normalized, occurrence + 1);
     tokens.push({
       index: index++,
+      unit_key: `${paragraphId}:${normalized}:${occurrence}`,
       surface,
       start: match.index,
       end: match.index + surface.length,

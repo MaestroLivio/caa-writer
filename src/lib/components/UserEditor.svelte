@@ -606,7 +606,8 @@
       tokens
         .filter((token) => token.locked || token.hidden || (token.modifiers?.manual ?? false))
         .map((token) => ({
-          unit_key: `${pid}:${token.index}`,
+          // Chiave stabile: non cambia quando la digitazione sposta gli indici.
+          unit_key: token.unit_key ?? `${pid}:${token.index}`,
           symbol_id: token.symbol_id,
           concept_id: token.concept_id,
           locked: token.locked,

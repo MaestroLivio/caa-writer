@@ -809,13 +809,28 @@ impl Engine {
             let mut approximate = 0usize;
             let mut missing = 0usize;
             let mut index = 0usize;
+            // Chiave delle unità indipendente dall'indice: scrivere una parola
+            // all'inizio del paragrafo sposta tutti gli indici e faceva
+            // perdere le scelte manuali. La parola normalizzata più il numero
+            // di occorrenza restano stabili finché il testo dell'unità non
+            // cambia (in quel caso la scelta manuale non deve più valere).
+            let mut surface_counts: HashMap<String, usize> = HashMap::new();
 
             for sentence in &analysis.sentences {
                 for token in &sentence.tokens {
                     if token.span == 0 {
                         continue;
                     }
-                    let unit_key = format!("{}:{}", opts.paragraph_id, index);
+                    let occurrence = {
+                        let counter = surface_counts.entry(token.normalized.clone()).or_insert(0);
+                        let current = *counter;
+                        *counter += 1;
+                        current
+                    };
+                    let unit_key = format!(
+                        "{}:{}:{}",
+                        opts.paragraph_id, token.normalized, occurrence
+                    );
                     let caa = self.resolve_token(
                         &db,
                         &filters,
@@ -970,6 +985,7 @@ impl Engine {
     ) -> Result<CaaToken, String> {
         let mut out = CaaToken {
             index,
+            unit_key: unit_key.to_string(),
             surface: token.surface.clone(),
             start: token.start,
             end: token.end,
@@ -1013,7 +1029,9 @@ impl Engine {
         // valere anche per le parole che l'analisi automatica salterebbe
         // (pos sconosciuta, intensità minima). Sono proprio quelle che
         // l'utente corregge a mano dal pannello.
-        let preferences = self.preferences_for(db, token, unit_key, paragraph_domains, opts)?;
+        let legacy_key = format!("{}:{}", opts.paragraph_id, index);
+        let preferences =
+            self.preferences_for(db, token, unit_key, &legacy_key, paragraph_domains, opts)?;
         let manual_choice = preferences
             .as_ref()
             .map(|pref| !pref.symbol_id.is_empty())
@@ -1051,6 +1069,37 @@ impl Engine {
             return Ok(out);
         }
 
+        // Stato dell'unità: visibilità, blocco e modificatori sopravvivono alle
+        // rianalisi e alle modifiche del testo. Il blocco non viene mai
+        // sovrascritto dall'IA né dalla rivalutazione della frase. Va letto
+        // prima dell'override del simbolo, altrimenti un'unità manuale perde
+        // «nascosto» e modificatori già scelti.
+        if !opts.document_key.is_empty() {
+            let state = match db.unit_state(&opts.document_key, unit_key) {
+                Ok(Some(found)) => Some(found),
+                // Le righe salvate prima delle chiavi stabili usano
+                // `paragrafo:indice`: si accettano finché il testo coincide.
+                _ => db
+                    .unit_state(&opts.document_key, &legacy_key)
+                    .ok()
+                    .flatten(),
+            };
+            match state {
+                Some((locked, hidden, modifiers)) => {
+                    out.locked = locked;
+                    out.hidden = hidden;
+                    out.modifiers = if modifiers.manual {
+                        modifiers
+                    } else {
+                        merge_modifiers(auto_modifiers(token), &modifiers)
+                    };
+                }
+                None => out.modifiers = auto_modifiers(token),
+            }
+        } else {
+            out.modifiers = auto_modifiers(token);
+        }
+
         // L'override della singola occorrenza (scelta fatta nel pannello) vince
         // su tutto: si applica subito, anche quando la parola non ha un
         // concetto nel lessico o l'analisi automatica produrrebbe un simbolo
@@ -1072,26 +1121,6 @@ impl Engine {
                 out.locked = true;
                 return Ok(out);
             }
-        }
-
-        // Stato dell'unità: visibilità, blocco e modificatori sopravvivono alle
-        // rianalisi e alle modifiche del testo. Il blocco non viene mai
-        // sovrascritto dall'IA né dalla rivalutazione della frase.
-        if !opts.document_key.is_empty() {
-            match db.unit_state(&opts.document_key, unit_key) {
-                Ok(Some((locked, hidden, modifiers))) => {
-                    out.locked = locked;
-                    out.hidden = hidden;
-                    out.modifiers = if modifiers.manual {
-                        modifiers
-                    } else {
-                        merge_modifiers(auto_modifiers(token), &modifiers)
-                    };
-                }
-                _ => out.modifiers = auto_modifiers(token),
-            }
-        } else {
-            out.modifiers = auto_modifiers(token);
         }
 
         // Priorità ARASAAC: un'etichetta esatta ARASAAC (parola o lemma) vince
@@ -1157,10 +1186,17 @@ impl Engine {
         // Priorità alle collezioni personali: se l'utente ha importato un
         // pittogramma per questa parola, il concetto personale entra in testa
         // ai candidati. Resta un candidato semantico, non una sostituzione
-        // cieca: la scelta manuale e le preferenze continuano a vincere.
-        let personal_slug = crate::pictogram_import::slugify(
-            &crate::linguistics::normalize::normalize_word(&token.surface),
-        );
+        // cieca: la scelta manuale e le preferenze continuano a vincere. Le
+        // espressioni multiword («mi piace») restano fuori: un simbolo
+        // importato per una singola parola non deve sostituire il significato
+        // dell'intera espressione.
+        let personal_slug = if token.span <= 1 {
+            crate::pictogram_import::slugify(&crate::linguistics::normalize::normalize_word(
+                &token.surface,
+            ))
+        } else {
+            String::new()
+        };
         if !personal_slug.is_empty() {
             let personal_concept = format!("custom.{personal_slug}");
             if !ranked.iter().any(|item| item.concept_id == personal_concept) {
@@ -2137,6 +2173,7 @@ impl Engine {
         db: &Database,
         token: &TokenAnalysis,
         unit_key: &str,
+        legacy_key: &str,
         domains: &[String],
         opts: &SymbolizeOptions,
     ) -> Result<Option<Preference>, String> {
@@ -2146,8 +2183,27 @@ impl Engine {
             .unwrap_or_else(|| token.normalized.clone());
 
         if !opts.document_key.is_empty() {
-            if let Some(record) = db
+            // La chiave stabile contiene già la parola e l'occorrenza: se
+            // esiste, è la scelta giusta senza altri controlli. Le chiavi
+            // vecchie `paragrafo:indice` restano valide solo se la parola
+            // conservata coincide, così un indice spostato non applica la
+            // scelta alla parola sbagliata.
+            let stable = db
                 .document_override(&opts.document_key, unit_key)
+                .map_err(|e| e.to_string())?;
+            if let Some(record) = stable {
+                return Ok(Some(Preference {
+                    scope: "document".to_string(),
+                    lemma: lemma.clone(),
+                    context_key: None,
+                    symbol_id: record.symbol_id.unwrap_or_default(),
+                    concept_id: record.concept_id,
+                    locked: true,
+                    created_at: now_iso(),
+                }));
+            }
+            if let Some(record) = db
+                .document_override(&opts.document_key, legacy_key)
                 .map_err(|e| e.to_string())?
             {
                 // La scelta vale solo per la parola su cui è stata fatta. Le
@@ -3990,6 +4046,161 @@ mod tests {
             .find(|token| token.surface == "bambino")
             .unwrap();
         assert!(!same.locked);
+    }
+
+    #[test]
+    fn amo_verb_wins_over_fishing_hook_in_love_context() {
+        if !arasaac_pack_available() {
+            eprintln!("catalogo ARASAAC assente: test saltato (scripts/fetch_arasaac.py)");
+            return;
+        }
+        let engine = test_engine();
+        let result = symbolize(&engine, "Io amo la pizza.");
+        let token = result
+            .tokens
+            .iter()
+            .find(|token| token.surface.eq_ignore_ascii_case("amo"))
+            .expect("token amo");
+        assert_eq!(token.concept_id.as_deref(), Some("emotion.love"));
+        assert_eq!(token.symbol_id.as_deref(), Some("arasaac.picto.6600"));
+        assert_eq!(token.symbol_label.as_deref(), Some("amare"));
+    }
+
+    #[test]
+    fn amo_noun_wins_over_love_in_fishing_context() {
+        if !arasaac_pack_available() {
+            eprintln!("catalogo ARASAAC assente: test saltato (scripts/fetch_arasaac.py)");
+            return;
+        }
+        let engine = test_engine();
+        for sentence in ["Vado a pescare con l'amo.", "Ho comprato un amo nuovo."] {
+            let result = symbolize(&engine, sentence);
+            let token = result
+                .tokens
+                .iter()
+                .find(|token| token.surface.eq_ignore_ascii_case("amo"))
+                .expect("token amo");
+            assert_eq!(
+                token.concept_id.as_deref(),
+                Some("object.fish_hook"),
+                "«{sentence}» deve usare il gancio da pesca"
+            );
+            assert_eq!(token.symbol_id.as_deref(), Some("arasaac.picto.5906"));
+        }
+    }
+
+    #[test]
+    fn mi_piace_uses_the_positive_pictogram() {
+        if !arasaac_pack_available() {
+            eprintln!("catalogo ARASAAC assente: test saltato (scripts/fetch_arasaac.py)");
+            return;
+        }
+        let engine = test_engine();
+        let result = symbolize(&engine, "Mi piace la pizza.");
+        let token = result
+            .tokens
+            .iter()
+            .find(|token| token.surface.eq_ignore_ascii_case("mi piace"))
+            .expect("unità «mi piace»");
+        assert_eq!(token.concept_id.as_deref(), Some("emotion.like"));
+        assert_eq!(token.symbol_id.as_deref(), Some("arasaac.picto.21917"));
+        let label = token.symbol_label.as_deref().unwrap_or("");
+        assert!(
+            !label.contains("non") && !label.contains("gradire"),
+            "«mi piace» non deve ricevere il pittogramma negativo «{label}»"
+        );
+    }
+
+    #[test]
+    fn non_mi_piace_keeps_the_negative_pictogram() {
+        if !arasaac_pack_available() {
+            eprintln!("catalogo ARASAAC assente: test saltato (scripts/fetch_arasaac.py)");
+            return;
+        }
+        let engine = test_engine();
+        let result = symbolize(&engine, "Non mi piace la pizza.");
+        let token = result
+            .tokens
+            .iter()
+            .find(|token| token.surface.eq_ignore_ascii_case("non mi piace"))
+            .expect("unità «non mi piace»");
+        assert_eq!(token.concept_id.as_deref(), Some("emotion.dislike"));
+        assert_eq!(token.symbol_id.as_deref(), Some("arasaac.picto.22005"));
+    }
+
+    #[test]
+    fn unit_key_is_stable_when_text_is_inserted_before_the_word() {
+        let engine = test_engine();
+        let opts = |paragraph: &str| SymbolizeOptions {
+            intensity: Intensity::Completa,
+            mode: CaaMode::Sopra,
+            paragraph_id: paragraph.to_string(),
+            ..Default::default()
+        };
+        let short = engine.symbolize("pizza", &opts("p1")).unwrap();
+        let long = engine
+            .symbolize("Io amo la pizza", &opts("p1"))
+            .unwrap();
+        let before = short
+            .tokens
+            .iter()
+            .find(|token| token.surface == "pizza")
+            .unwrap();
+        let after = long
+            .tokens
+            .iter()
+            .find(|token| token.surface == "pizza")
+            .unwrap();
+        assert_eq!(before.unit_key, "p1:pizza:0");
+        assert_eq!(after.unit_key, before.unit_key);
+        assert_ne!(after.index, before.index);
+    }
+
+    #[test]
+    fn manual_choice_survives_words_inserted_before_it() {
+        if !arasaac_pack_available() {
+            eprintln!("catalogo ARASAAC assente: test saltato (scripts/fetch_arasaac.py)");
+            return;
+        }
+        let engine = test_engine();
+        let doc = "/tmp/blocco-indice-spostato.caadoc";
+        engine
+            .db()
+            .unwrap()
+            .set_document_override(
+                doc,
+                "p1:pizza:0",
+                Some("arasaac.picto.27504"),
+                None,
+                Some("pizza"),
+            )
+            .unwrap();
+        engine
+            .db()
+            .unwrap()
+            .set_unit_state(doc, "p1:pizza:0", true, false, &UnitModifiers::default())
+            .unwrap();
+        engine.clear_caches();
+        let result = engine
+            .symbolize(
+                "Io amo la pizza",
+                &SymbolizeOptions {
+                    intensity: Intensity::Completa,
+                    mode: CaaMode::Sopra,
+                    document_key: doc.to_string(),
+                    paragraph_id: "p1".to_string(),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        let token = result
+            .tokens
+            .iter()
+            .find(|token| token.surface == "pizza")
+            .expect("token pizza");
+        assert_eq!(token.symbol_id.as_deref(), Some("arasaac.picto.27504"));
+        assert!(token.locked, "la scelta manuale deve restare bloccata");
+        assert_ne!(token.index, 0, "l'indice della parola è cambiato");
     }
 
     #[test]

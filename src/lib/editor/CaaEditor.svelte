@@ -179,13 +179,36 @@
     }
   }
   const normalizeSurface = (value: string) =>
-    value.trim().toLocaleLowerCase("it-IT");
+    value
+      .replace(/[\u2019\u02bc`´]/g, "'")
+      .normalize("NFC")
+      .trim()
+      .toLocaleLowerCase("it-IT");
+
+  /// Stessa formula del motore Rust per la chiave dell'unità: parola
+  /// normalizzata e numero di occorrenza precedente nello stesso paragrafo.
+  const stableKeyFor = (
+    pid: string,
+    tokens: CaaToken[],
+    index: number,
+    surface: string
+  ): string => {
+    const normalized = normalizeSurface(surface);
+    const occurrence = tokens.filter(
+      (item) => item.index < index && normalizeSurface(item.surface) === normalized
+    ).length;
+    return `${pid}:${normalized}:${occurrence}`;
+  };
 
   /// Rimette le scelte manuali sopra il risultato automatico.
   function mergeWebOverrides(pid: string, tokens: CaaToken[]): CaaToken[] {
     if (webOverrides.size === 0) return tokens;
     return tokens.map((token) => {
-      const override = webOverrides.get(`${pid}:${token.index}`);
+      // Le preferenze salvate prima delle chiavi stabili usano `pid:indice`:
+      // si leggono ancora, purché la parola coincida.
+      const override =
+        webOverrides.get(token.unit_key ?? `${pid}:${token.index}`) ??
+        webOverrides.get(`${pid}:${token.index}`);
       if (!override || normalizeSurface(override.surface) !== normalizeSurface(token.surface)) {
         return token;
       }
@@ -1391,20 +1414,23 @@
     };
     view.dispatch(view.state.tr.insertText(text, from, to));
     // Mantiene il pittogramma e lo blocca: la rianalisi non deve sostituirlo.
-    const key = `${pid}:${index}`;
+    // La chiave stabile dipende dalla parola: cambiando il testo cambia, quindi
+    // si salva la scelta sotto la chiave della parola nuova, altrimenti la
+    // rianalisi non la troverebbe più.
+    const tokens = tokensByPid.get(pid);
+    const key = stableKeyFor(pid, tokens ?? [], index, text);
     await api
       .setDocumentOverride(documentKey, key, symbolId, conceptId ?? null, text)
       .catch(() => undefined);
     await api
       .setUnitState(documentKey, key, true, hidden, modifiers)
       .catch(() => undefined);
-    const tokens = tokensByPid.get(pid);
     if (tokens) {
       tokensByPid.set(
         pid,
         tokens.map((item) =>
           item.index === index
-            ? { ...item, surface: text, caption: text, locked: true }
+            ? { ...item, unit_key: key, surface: text, caption: text, locked: true }
             : item
         )
       );
@@ -1496,10 +1522,12 @@
       pid,
       tokens.map((token) => (token.index === index ? updated : token))
     );
-    // Nel browser la scelta va ricordata: la rianalisi riparte dal testo e
-    // senza override il pittogramma scelto tornerebbe quello automatico.
+    // La scelta manuale va salvata, altrimenti la rianalisi che segue la
+    // digitazione la sostituisce con il risultato automatico. La chiave
+    // stabile lega il pittogramma alla parola, non alla sua posizione.
+    const key = current.unit_key ?? `${pid}:${index}`;
     if (!isTauri()) {
-      webOverrides.set(`${pid}:${index}`, {
+      webOverrides.set(key, {
         surface: current.surface,
         symbol_id: alternative.symbol_id,
         image: alternative.image ?? null,
@@ -1507,6 +1535,19 @@
         label: alternative.label,
       });
       saveWebOverrides();
+    } else if (documentKey.trim()) {
+      void api
+        .setDocumentOverride(
+          documentKey,
+          key,
+          alternative.symbol_id,
+          alternative.concept_id,
+          current.surface
+        )
+        .catch(() => undefined);
+      void api
+        .setUnitState(documentKey, key, true, updated.hidden, updated.modifiers)
+        .catch(() => undefined);
     }
     // La firma non corrisponde più al risultato mostrato: la prossima analisi
     // deve rileggere il paragrafo dal motore.
@@ -1563,6 +1604,30 @@
         entry.pid,
         tokens.map((token) => (token.index === entry.index ? updated : token))
       );
+      const key = current.unit_key ?? `${entry.pid}:${entry.index}`;
+      if (!isTauri()) {
+        webOverrides.set(key, {
+          surface: current.surface,
+          symbol_id: entry.alternative.symbol_id,
+          image: entry.alternative.image ?? null,
+          svg: entry.alternative.svg ?? null,
+          label: entry.alternative.label,
+        });
+        saveWebOverrides();
+      } else if (documentKey.trim()) {
+        void api
+          .setDocumentOverride(
+            documentKey,
+            key,
+            entry.alternative.symbol_id,
+            entry.alternative.concept_id ?? current.concept_id,
+            current.surface
+          )
+          .catch(() => undefined);
+        void api
+          .setUnitState(documentKey, key, true, updated.hidden, updated.modifiers)
+          .catch(() => undefined);
+      }
       analyzedSignature.delete(entry.pid);
       selectedUpdate = { pid: entry.pid, token: updated };
       count += 1;
@@ -1648,6 +1713,33 @@
       pid,
       tokens.map((token) => (token.index === index ? updated : token))
     );
+    // Blocco, visibilità e modificatori devono sopravvivere alla rianalisi
+    // anche in Tauri: senza scrittura nel database la rianalisi successiva
+    // riportava l'unità allo stato automatico.
+    const key = current.unit_key ?? `${pid}:${index}`;
+    if (isTauri() && documentKey.trim()) {
+      if (updated.locked) {
+        // Bloccare deve fissare il pittogramma che si sta vedendo, non una
+        // scelta precedente rimasta nella riga dopo lo sblocco: altrimenti una
+        // seconda bloccatura riporterebbe il vecchio simbolo.
+        void api
+          .setDocumentOverride(
+            documentKey,
+            key,
+            updated.symbol_id,
+            updated.concept_id,
+            updated.surface
+          )
+          .catch(() => undefined);
+      }
+      // Sbloccare aggiorna `locked` nella stessa riga: l'override del
+      // simbolo resta scritto ma il motore lo ignora (legge solo le righe
+      // bloccate), quindi l'unità torna al risultato automatico senza
+      // perdere visibilità e modificatori.
+      void api
+        .setUnitState(documentKey, key, updated.locked, updated.hidden, updated.modifiers)
+        .catch(() => undefined);
+    }
     refreshDecorations();
     onAnalyzed(new Map(tokensByPid));
     onSelectToken(pid, updated);
