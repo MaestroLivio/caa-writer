@@ -31,7 +31,7 @@
     UniversalPage,
     UniversalStyle,
   } from "../types";
-  import { classify, decisionUsable } from "../../lib/decision/client";
+  import { classify, decisionApplies, decisionUsable } from "../../lib/decision/client";
   import { charLength, isNeuralMethod } from "../../lib/decision/ranking";
 
   interface Props {
@@ -2453,14 +2453,18 @@
     selectedCellId = null;
   }
 
-  /// Applica automaticamente i suggerimenti Horizon ai token della frase CAA.
-  /// Simile a runHorizonRerank in App.svelte, ma per i token appena generati.
+  /// Applica automaticamente i suggerimenti Horizon ai token di una frase
+  /// appena composta. È lo stesso criterio dell'editor: solo `apply`, al
+  /// massimo sei unità per intervento, così la composizione non attende il
+  /// modello per ogni parola.
   async function applyHorizonToTokens(tokens: CaaToken[], documentKey: string, paragraphId: string) {
     if (!isTauri()) return tokens;
     const usable = await decisionUsable();
     if (!usable) return tokens;
 
+    let processed = 0;
     for (const token of tokens) {
+      if (processed >= 6) break;
       if (token.locked || token.hidden || token.is_punct || !token.symbol_id) continue;
       if (token.alternatives.length < 1) continue;
 
@@ -2484,6 +2488,7 @@
         add(alt.symbol_id, alt.meaning || alt.label);
       }
       if (candidates.length < 2) continue;
+      processed += 1;
 
       const response = await classify({
         task: "pictogram_disambiguation",
@@ -2511,7 +2516,7 @@
 
       if (
         !response ||
-        response.status !== "completed" ||
+        !decisionApplies(response) ||
         !isNeuralMethod(response.metadata.method) ||
         !response.selected_candidate_id ||
         response.selected_candidate_id === token.symbol_id

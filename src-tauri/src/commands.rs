@@ -74,9 +74,29 @@ pub async fn decision_classify(
 ) -> Result<serde_json::Value, String> {
     let request: crate::decision::DecisionRequest = serde_json::from_value(request)
         .map_err(|error| format!("richiesta decisionale: {error}"))?;
-    let engine = crate::decision::engine::cached_engine(&state.paths);
-    let response = engine.classify(request);
+    let paths = state.paths.clone();
+    // L'attesa è bloccante (worker + inferenza): non deve occupare un thread
+    // del runtime asincrono, altrimenti l'interfaccia resta in coda.
+    let response = tauri::async_runtime::spawn_blocking(move || {
+        crate::decision::engine::cached_engine(&paths).classify(request)
+    })
+    .await
+    .map_err(|error| format!("classificazione interrotta: {error}"))?;
     serde_json::to_value(response).map_err(|error| error.to_string())
+}
+
+/// Carica i pesi Horizon in anticipo, senza classificare il testo dell'utente.
+/// Il frontend la chiama una volta quando l'editor è pronto: la prima analisi
+/// non paga il caricamento del modello Large.
+#[tauri::command]
+pub async fn decision_warmup(state: State<'_, Engine>) -> Result<serde_json::Value, String> {
+    let paths = state.paths.clone();
+    let load_ms = tauri::async_runtime::spawn_blocking(move || {
+        crate::decision::engine::cached_engine(&paths).warmup()
+    })
+    .await
+    .map_err(|error| format!("caricamento modello interrotto: {error}"))?;
+    Ok(serde_json::json!({ "warm": load_ms > 0, "load_ms": load_ms }))
 }
 
 /// Installa i pesi Horizon nel Gestore pacchetti (cartella modelli utente).

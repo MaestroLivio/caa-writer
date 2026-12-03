@@ -1,6 +1,6 @@
 //! Motore decisionale semantico condiviso.
 //!
-//! Un unico classificatore neurale — Horizon multilingual-zeroshot-small —
+//! Un unico classificatore neurale — Horizon multilingual-zeroshot-large —
 //! dietro un unico orchestrabile. Il motore non modifica documenti, non
 //! esegue comandi e non prende decisioni pedagogiche vincolanti.
 

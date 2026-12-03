@@ -480,6 +480,7 @@ export interface DecisionModelStatus {
   model_dir: string;
   installed: boolean;
   missing: string[];
+  invalid: string[];
 }
 
 export interface DecisionStatus {

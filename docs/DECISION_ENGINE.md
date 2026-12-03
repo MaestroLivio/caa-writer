@@ -1,4 +1,4 @@
-# Motore decisionale semantico — Horizon multilingual-zeroshot-small
+# Motore decisionale semantico — Horizon multilingual-zeroshot-large
 
 Documento tecnico della milestone di integrazione. Descrive ciò che è stato
 realmente implementato e verificato, e ciò che resta da fare. Non sostituisce
@@ -31,22 +31,27 @@ separato che riceve candidati già trovati dal motore di ricerca.
 
 | Campo | Valore verificato |
 |---|---|
-| Identificativo | `Horizon-Labs/multilingual-zeroshot-small` |
-| Revisione | `17af5f8a728d101ce33a9bffad227b0cd005e95e` |
+| Identificativo | `Horizon-Labs/multilingual-zeroshot-large` |
+| Revisione | `5ffbaf9e52d2006798df0a9f58f221273868f8cb` |
 | Licenza | Apache-2.0 |
-| Parametri | 141.000.000 |
-| Architettura | ModernBERT (mmBERT-small), 22 layer, hidden 384, vocabolario 256.000, contesto 8.192 (fine-tuning fino a 1.024) |
+| Parametri | 568.000.000 |
+| Architettura | XLM-RoBERTa-large (encoder bge-m3), 24 layer, hidden 1024, vocabolario 250.002, contesto 8.194 |
 | Runtime | ONNX Runtime 1.20 (`ort` 2.0.0-rc.9) |
-| Tokenizer | `tokenizers` 0.21, `tokenizer.json` ufficiale |
-| Pesi usati | `onnx/model_quantized.onnx`, 268.409.234 byte |
-| Input ONNX | `input_ids`, `attention_mask` (int64, `[1, seq]`) |
-| Output ONNX | `logits` `[1, 2]`: 0 = not_entailment, 1 = entailment |
-| Totale installazione | 302.835.263 byte |
+| Tokenizer | `tokenizers` 0.21, `tokenizer.json` ufficiale (17.098.184 byte) |
+| Pesi usati | `onnx/model_quantized.onnx`, 1.478.507.418 byte |
+| Input ONNX | `input_ids`, `attention_mask` (int64, batch e sequenza dinamici) |
+| Output ONNX | `logits` `[batch, 2]`: 0 = not_entailment, 1 = entailment |
+| Totale installazione | 1.495.621.601 byte |
 
 Hash ufficiali verificati con `SHA256SUMS` del repository:
-`0ac394942a086fb1c02beb0fde0357bf7f3bd739ca07af7fa6c9fa11c9c05512`
+`5be69cf31b8eaf05a7d444fc748c860e82936ebac433ccef0a4c65a6d18ee6dc`
 (pesi quantizzati), più tokenizer, configurazione, licenza e notice.
-Manifest versionato: `resources/decision/horizon-multilingual-zeroshot-small.manifest.json`.
+Manifest versionato: `resources/decision/horizon-multilingual-zeroshot-large.manifest.json`.
+
+Horizon Large sostituisce Horizon Small (141M parametri, 268.409.234 byte di
+pesi): l'installazione rimuove la cartella del modello precedente, quindi non
+restano due pesi sul disco. Il download obbligatorio al primo avvio passa da
+circa 302 MB a circa 1,5 GB.
 
 La model card dichiara che storicamente etichette e template erano in inglese;
 la versione v1.3 aggiunge etichette native. Il progetto usa ipotesi italiane e
@@ -141,9 +146,10 @@ Task: `pictogram_disambiguation`, `communication_intent`, `semantic_category`,
   il restante 0,3. Senza indizi la regola non scatta e decide il modello.
 - I task didattici, emotivi, di catalogazione, coerenza e instradamento comandi
   restano sempre `suggest`: nessuna decisione pedagogica vincolante.
-- Le soglie predefinite sono prudenti (`suggest 0,60`, `apply 0,88`,
-  margine minimo `0,15`) e **non sono calibrate**: vanno validate sui dati
-  italiani prima di abbassarle.
+- Le soglie predefinite sono prudenti (`suggest 0,05`, `apply 0,15`,
+  margine `0,37`, margine per applicare `0,55`) più margini per task, e
+  **provengono dalla calibrazione di Horizon Small**: non sono ancora state
+  ricalibrate su Horizon Large.
 
 ## 6. Comandi
 
@@ -177,39 +183,40 @@ MCP: gli stessi metodi sono esposti come `decision_status`,
 `decision_model_verify`, `decision_model_install`, `decision_model_remove`.
 Il server MCP usa lo stesso `dispatch`, quindi la logica non è duplicata.
 
-Tauri: `decision_status`, `decision_classify`, `decision_model_install`,
-`decision_model_remove`, `decision_model_verify`.
+Tauri: `decision_status`, `decision_classify`, `decision_warmup`,
+`decision_model_install`, `decision_model_remove`, `decision_model_verify`.
+`decision_classify` attende su `spawn_blocking`, fuori dal runtime asincrono;
+`decision_warmup` carica i pesi una volta quando l'editor è pronto, senza
+classificare testo dell'utente.
 
 ## 7. Verifiche reali eseguite
 
-Ambiente: macOS arm64, Rust 1.99.1, modello quantizzato scaricato da Hugging
-Face con revisione bloccata.
+Ambiente: macOS arm64, build release con feature `onnx`, CPU; modello
+installato dalla revisione bloccata e verificato con SHA-256.
 
 | Verifica | Esito |
 |---|---|
-| Caricamento sessione ONNX (lazy, alla prima inferenza) | ~2,5 s |
-| Prima inferenza CLI (include caricamento lazy) | ~2,5 s, `method = neural+rules`, `status = completed` |
-| Inferenze successive nello stesso processo (MCP/GUI) | ~33 ms |
-| Casi obbligatori di disambiguazione | 12/12 con Horizon + regole |
-| Frasi nuove (held-out, stessi indizi lessicali) | 11/11 |
-| Solo Horizon, senza regole, sui 12 casi | 8–9/12 (limite reale del modello) |
 | Verifica SHA-256 dei file installati | `ok = true` su tutti i file |
-| Installazione da zero | 302.835.263 byte in ~36 s |
-| Rimozione | `removed = true` |
-| Cache | hit/miss riportati in `decision.status` |
-| `decision.validate` sul corpus curato da 23 casi | 23/23, latenza media 27 ms |
-| Corpus di calibrazione | 649 casi, split 453/196 |
-| Calibrazione | soglie globali 0,37/0,55 più margini per task |
-| Holdout (196 casi) | copertura 26,0%, precisione sui suggeriti 92,2%, accuratezza complessiva 24,0% |
-| Soglie per task | disambiguazione 0,01; intenzione 0,40; categoria 0,51; board 0,80; emozione 0,06; azione 0,01; layout 0,01; obiettivo 0,40 |
-| Holdout: disambiguazione | 5/5 |
-| Holdout: altre aree | molte astensioni; il modello piccolo non è affidabile per emozioni, esercizi, storie e layout |
-| Memoria (RSS, build debug macOS arm64) | 822 MB con sessione ONNX attiva |
+| Pesi quantizzati | 1.478.507.418 byte (SHA-256 `5be69…6dc`) |
+| Caricamento sessione ONNX | da ~2,6 s (file di 1,5 GB nella cache del sistema) a ~11,9 s a freddo dopo il download |
+| Prima classificazione in un processo nuovo | 2,6–11,9 s, `method = neural+rules`, `status = completed` |
+| Richieste successive (2 / 5 / 8 / 12 candidati) | circa 0,5 / 0,5–0,6 / 0,7–1,2 / 1,2 s, misurate con `caa-cli rpc` |
+| Corpus completo (649 casi) | 155 corretti, 9 errati, 485 astensioni; accuratezza 23,88%, copertura 25,27% |
+| Latenza media sul corpus | 680,75 ms per caso (Horizon Small: 109,6 ms) |
+| Holdout (196 casi) | 42 corretti, 1 errato, 153 astensioni; copertura 21,94%, precisione 97,67% |
+| Disambiguazione dei pittogrammi | 35/35 sia con Large sia con Small |
+| Memoria (RSS, release macOS arm64) | 1,71–2,00 GB con sessione ONNX attiva (Small: ~779 MB) |
+| `decision.validate` sul corpus curato da 23 casi | 23/23, latenza media 27 ms (misura su Small) |
 
-I punteggi zero-shot reali sono bassi e non calibrati (es. «pesca/frutto»
-0,17 contro «attività» 0,14). La combinazione con le regole produce il
-ranking corretto, ma la confidenza assoluta non va presentata come percentuale
-di accuratezza.
+I punteggi zero-shot non sono probabilità calibrate. Sul caso «pesca/frutto»
+il punteggio ibrido con Horizon Large è 0,7895 per «frutto» contro 0,1856 per
+«attività di pesca» (margine 0,60), misurato con la build release attuale; il
+valore assoluto non va presentato come percentuale di accuratezza. **Confronto onesto:** Large porta 8 risposte corrette in più su
+649 casi, non migliora il task usato in automatico (35/35 entrambi) e costa
+circa cinque volte lo spazio, sei volte la latenza e più del doppio della RAM.
+La sostituzione è una decisione di prodotto esplicita, non il risultato di un
+miglioramento misurato su tutti i flussi; il criterio di sostituzione è in
+`docs/PLAN_HORIZON.md`.
 
 ## 8. Integrazione negli editor
 
@@ -218,7 +225,8 @@ scarto delle risposte obsolete:
 
 | Editor | File | Task | Comportamento |
 |---|---|---|---|
-| Digitazione | `src/App.svelte` | `pictogram_disambiguation` | dopo 1,2 s di pausa rilavora fino a 6 token incerti; applica solo con azione `apply` e non tocca scelte manuali (confidence 1.0) né token bloccati |
+| Digitazione | `src/lib/editor/CaaEditor.svelte` | `pictogram_disambiguation` | unico scheduler dopo 1,2 s di pausa; fino a 6 unità per passata; chiave `unit_key`, firma di frase e candidati, rilettura del token prima di applicare; cambia il simbolo solo con azione `apply` |
+| Composizione frase | `UniversalEditor.svelte` | `pictogram_disambiguation` | stesse regole, al massimo 6 unità per frase composta |
 | Alternative del pittogramma | `SidePanel.svelte` | `pictogram_disambiguation` | riordina le alternative, mostra «suggerito»; non modifica il simbolo |
 | Ricerca nel pannello | `SidePanel.svelte` | `semantic_search_ranking` | riordina i risultati già recuperati |
 | Categoria semantica | `SidePanel.svelte` | `semantic_category` | mostra la categoria suggerita della parola |
@@ -243,22 +251,25 @@ dopo installazione/rimozione tramite l'evento `caa-decision-changed`.
 
 ## 9. Limiti dichiarati
 
-1. **Copertura moderata.** Sul corpus il sistema suggerisce il 26,0% dei casi
-   holdout, con precisione 92,2%. È una scelta deliberata: le aree deboli
+1. **Copertura moderata.** Sul corpus il sistema suggerisce il 21,9% dei casi
+   holdout, con precisione 97,7%. È una scelta deliberata: le aree deboli
    (board category, parte degli obiettivi) si astengono invece di sbagliare.
 2. **Corpus sintetico.** I 649 casi sono scritti a mano ma non annotati da
    clinici o docenti; non sostituiscono un benchmark validato.
 3. **Task collegati ma non tutti applicativi.** Tutti i 15 task hanno un hook
    UI; solo alcuni applicano automaticamente (disambiguazione, azione,
    layout). Gli altri restano suggerimenti con conferma manuale.
-5. **Memoria su 4 GB.** La RSS misurata è 822 MB su build debug macOS arm64.
-   Non è stata misurata su una macchina da 4 GB né in build release.
+5. **Memoria su 4 GB.** La RSS misurata con Horizon Large è 1,7–2,0 GB su build
+   release macOS arm64. Su una macchina da 4 GB il margine è ridotto; la
+   misura su 4 GB reali non è stata eseguita.
 6. **Windows e Linux.** Build e runtime non verificati su hardware reale.
 7. **Runtime ONNX incluso, pesi separati.** La build di release abilita la
    feature `onnx` e collega staticamente ONNX Runtime: non serve una libreria
-   esterna. I pesi del modello (268 MB) non sono nel bundle e si installano
+   esterna. I pesi del modello (1,5 GB) non sono nel bundle e si installano
    dal Gestore pacchetti. Windows e Linux sono compilati dal workflow ma non
    eseguiti su hardware reale.
+8. **Soglie non ricalibrate.** La policy deriva da Horizon Small: con Large il
+   ranking cambia e le soglie restano provvisorie.
 
 ## 10. Prossimi passi
 

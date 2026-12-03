@@ -105,6 +105,7 @@ export const api = {
   decisionStatus: () => call<DecisionStatus>("decision_status"),
   decisionClassify: (request: DecisionRequest) =>
     call<DecisionResponse>("decision_classify", { request }),
+  decisionWarmup: () => call<{ warm: boolean; load_ms: number }>("decision_warmup"),
   decisionModelInstall: (force = false) =>
     call<unknown>("decision_model_install", { force }),
   decisionModelRemove: (confirm: boolean) =>

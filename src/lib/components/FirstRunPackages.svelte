@@ -35,8 +35,8 @@
     {
       id: "semantic",
       name: "Motore semantico Horizon",
-      note: "Rende immediata e accurata la scelta dei pittogrammi e dei suggerimenti. Senza questo modello il programma usa le sole regole deterministiche e lo dichiara.",
-      size: "circa 302 MB",
+      note: "Analizza la frase per scegliere fra i pittogrammi già proposti. È il modello Horizon Large (568 milioni di parametri): il download è di circa 1,5 GB e la prima analisi può richiedere qualche secondo. Senza questo modello il programma usa le sole regole deterministiche e lo dichiara.",
+      size: "circa 1,5 GB",
       required: true,
     },
     {

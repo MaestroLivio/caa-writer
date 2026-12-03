@@ -1,7 +1,7 @@
 //! Manifest, verifica e installazione del modello Horizon.
 //!
 //! I pesi non vivono nel repository: vengono installati in
-//! `<data-dir>/models/horizon-multilingual-zeroshot-small`.
+//! `<data-dir>/models/horizon-multilingual-zeroshot-large`.
 //! Revisione, hash e dimensioni sono quelli pubblicati su Hugging Face e
 //! verificati durante lo sviluppo.
 
@@ -14,15 +14,20 @@ use sha2::{Digest, Sha256};
 
 use crate::paths::AppPaths;
 
-pub const MODEL_ID: &str = "horizon-multilingual-zeroshot-small";
-pub const REPOSITORY: &str = "Horizon-Labs/multilingual-zeroshot-small";
-pub const REVISION: &str = "17af5f8a728d101ce33a9bffad227b0cd005e95e";
+pub const MODEL_ID: &str = "horizon-multilingual-zeroshot-large";
+pub const REPOSITORY: &str = "Horizon-Labs/multilingual-zeroshot-large";
+pub const REVISION: &str = "5ffbaf9e52d2006798df0a9f58f221273868f8cb";
 pub const LICENSE: &str = "Apache-2.0";
 pub const RUNTIME: &str = "onnxruntime";
 pub const RUNTIME_VERSION: &str = "1.20";
 pub const TOKENIZER_VERSION: &str = "tokenizers-0.21";
-pub const PARAMETERS: u64 = 141_000_000;
-pub const QUANTIZED_BYTES: u64 = 268_409_234;
+pub const PARAMETERS: u64 = 568_000_000;
+pub const QUANTIZED_BYTES: u64 = 1_478_507_418;
+
+/// Cartelle dei modelli precedenti, rimosse dopo un'installazione riuscita.
+/// Horizon Large è più grande di circa cinque volte: tenere entrambi i pesi
+/// occuperebbe spazio senza alcun beneficio.
+pub const LEGACY_MODEL_IDS: &[&str] = &["horizon-multilingual-zeroshot-small"];
 
 pub struct ModelFile {
     pub path: &'static str,
@@ -33,33 +38,33 @@ pub struct ModelFile {
 pub const FILES: &[ModelFile] = &[
     ModelFile {
         path: "config.json",
-        sha256: "3e5f7eebf8ddee141f092672ca5865b7741e64df974fbc68223c91da6cd74222",
-        bytes: 2_053,
+        sha256: "7bab607ab5e3abbbd0e0e936ea3101e99b0e7f4c221e8488beeff717979ffc26",
+        bytes: 900,
     },
     ModelFile {
         path: "tokenizer.json",
-        sha256: "aebee76d0312011b0d73b08a255d4d11d25c83e9639324870c7b916ea102e13e",
-        bytes: 34_363_287,
+        sha256: "3ee07b0627e1f146993a8171d7823f35beab87e4938b7741bdee0cc315005d91",
+        bytes: 17_098_184,
     },
     ModelFile {
         path: "tokenizer_config.json",
-        sha256: "ea349495764b24570b4560fe2e4a557e5c0a47e6bce782c2409b1d6445cf8633",
-        bytes: 46_440,
+        sha256: "a62b2b6784f990259fddef5f16388693a8043be4f69179e6a5257eeb3f9abac4",
+        bytes: 444,
     },
     ModelFile {
         path: "special_tokens_map.json",
-        sha256: "baec30ea10906f16adb8c18af7a34023002c1746542612b8b41c9f09e1351351",
-        bytes: 636,
+        sha256: "8c785abebea9ae3257b61681b4e6fd8365ceafde980c21970d001e834cf10835",
+        bytes: 964,
     },
     ModelFile {
         path: "onnx/model_quantized.onnx",
-        sha256: "0ac394942a086fb1c02beb0fde0357bf7f3bd739ca07af7fa6c9fa11c9c05512",
-        bytes: 268_409_234,
+        sha256: "5be69cf31b8eaf05a7d444fc748c860e82936ebac433ccef0a4c65a6d18ee6dc",
+        bytes: 1_478_507_418,
     },
     ModelFile {
         path: "SHA256SUMS",
-        sha256: "2b976590b16df67e17b00f8333e37bc931420dae6e4aa440be867b45312d1bfa",
-        bytes: 690,
+        sha256: "d9148eb45507e60794c3f5682e247739464a4c56a42a1a304f797f41d3f117c6",
+        bytes: 777,
     },
     ModelFile {
         path: "LICENSE",
@@ -68,8 +73,8 @@ pub const FILES: &[ModelFile] = &[
     },
     ModelFile {
         path: "NOTICE",
-        sha256: "ead54ffa29a7bda1a08ac4d006f5bc30693e0044e3197bde8e59131746ea4d9f",
-        bytes: 1_565,
+        sha256: "840c1e8bb6b89431fd9d594599f45e58619a03e401530619643b5a70912e9b22",
+        bytes: 1_556,
     },
 ];
 
@@ -86,6 +91,10 @@ pub struct ModelStatus {
     pub model_dir: String,
     pub installed: bool,
     pub missing: Vec<String>,
+    /// File presenti ma con una dimensione diversa da quella pubblicata.
+    /// Il controllo è economico e intercetta copie parziali o di un altro
+    /// modello senza leggere 1,5 GB a ogni avvio.
+    pub invalid: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -117,11 +126,20 @@ pub fn model_dir(paths: &AppPaths) -> PathBuf {
 
 pub fn status(paths: &AppPaths) -> ModelStatus {
     let dir = model_dir(paths);
-    let missing: Vec<String> = FILES
-        .iter()
-        .filter(|file| !dir.join(file.path).is_file())
-        .map(|file| file.path.to_string())
-        .collect();
+    let mut missing = Vec::new();
+    let mut invalid = Vec::new();
+    for file in FILES {
+        match std::fs::metadata(dir.join(file.path)) {
+            Ok(metadata) if metadata.len() == file.bytes => {}
+            Ok(metadata) => invalid.push(format!(
+                "{} ({} byte, attesi {})",
+                file.path,
+                metadata.len(),
+                file.bytes
+            )),
+            Err(_) => missing.push(file.path.to_string()),
+        }
+    }
     ModelStatus {
         model_id: MODEL_ID.to_string(),
         repository: REPOSITORY.to_string(),
@@ -132,8 +150,9 @@ pub fn status(paths: &AppPaths) -> ModelStatus {
         parameters: PARAMETERS,
         quantized_bytes: QUANTIZED_BYTES,
         model_dir: dir.display().to_string(),
-        installed: missing.is_empty(),
+        installed: missing.is_empty() && invalid.is_empty(),
         missing,
+        invalid,
     }
 }
 
@@ -233,6 +252,15 @@ pub fn install(paths: &AppPaths, force: bool) -> Result<InstallReport, String> {
             .map_err(|error| format!("rimozione versione precedente: {error}"))?;
     }
     std::fs::rename(&temp, &target).map_err(|error| format!("installazione atomica: {error}"))?;
+
+    // Un successore sostituisce il precedente nello stesso pacchetto: i pesi
+    // del modello vecchio non restano sul disco dell'utente.
+    for legacy in LEGACY_MODEL_IDS {
+        let dir = paths.models_dir.join(legacy);
+        if dir.is_dir() {
+            let _ = std::fs::remove_dir_all(dir);
+        }
+    }
 
     // Manifest copiato accanto ai pesi per diagnostica offline.
     let manifest = serde_json::json!({
@@ -359,11 +387,36 @@ mod tests {
     }
 
     #[test]
+    fn status_flags_wrong_sizes() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let paths = AppPaths::new(dir.path().to_path_buf(), dir.path().to_path_buf());
+        let target = model_dir(&paths);
+        for file in FILES {
+            let path = target.join(file.path);
+            std::fs::create_dir_all(path.parent().expect("cartella")).expect("mkdir");
+            // File sparsi: la dimensione è quella attesa senza occupare disco.
+            std::fs::File::create(&path)
+                .and_then(|handle| handle.set_len(file.bytes))
+                .expect("file di prova");
+        }
+        assert!(status(&paths).installed);
+        let broken = target.join("tokenizer.json");
+        std::fs::File::create(&broken)
+            .and_then(|handle| handle.set_len(1))
+            .expect("troncamento");
+        let reported = status(&paths);
+        assert!(!reported.installed);
+        assert!(reported.missing.is_empty());
+        assert_eq!(reported.invalid.len(), 1);
+        assert!(reported.invalid[0].starts_with("tokenizer.json"));
+    }
+
+    #[test]
     fn embedded_manifest_matches_constants() {
         let path = Path::new(env!("CARGO_MANIFEST_DIR"))
             .parent()
             .expect("radice repository")
-            .join("resources/decision/horizon-multilingual-zeroshot-small.manifest.json");
+            .join("resources/decision/horizon-multilingual-zeroshot-large.manifest.json");
         let text = std::fs::read_to_string(&path).expect("manifest versionato");
         let manifest: serde_json::Value = serde_json::from_str(&text).expect("JSON valido");
         assert_eq!(manifest["model_id"], MODEL_ID);

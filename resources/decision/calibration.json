@@ -1,44 +1,68 @@
 {
   "dataset": "tests/decision_corpus_500.json",
-  "version": "2",
+  "version": "3",
   "language": "it",
+  "model": "horizon-multilingual-zeroshot-large",
+  "model_revision": "5ffbaf9e52d2006798df0a9f58f221273868f8cb",
   "total_cases": 649,
   "split": {
     "calibration": 453,
     "validation": 196,
     "method": "deterministic id hash modulo 10 (70/30)"
   },
+  "measurement": {
+    "platform": "macOS arm64, build release con feature onnx, CPU",
+    "mean_top_score": 0.5479,
+    "mean_latency_ms": 680.75,
+    "note": "Misure reali del corpus completo con Horizon Large, non stime. La latenza include le richieste a freddo."
+  },
   "calibration": {
     "samples": 453,
-    "mean_top_score": 0.52,
-    "mean_margin": 0.18,
-    "global_suggest_margin": 0.21,
-    "global_suggest_precision": 0.82,
-    "global_suggest_coverage": 0.283,
-    "note": "La policy usa soglie per task, non la soglia globale, quando disponibili."
+    "correct": 113,
+    "wrong": 8,
+    "abstained": 332,
+    "coverage": 0.2671,
+    "selected_precision": 0.9339,
+    "overall_accuracy": 0.2494,
+    "by_task": {
+      "pictogram_disambiguation": "27/27",
+      "semantic_category": "11/74 (62 astensioni)",
+      "communication_intent": "19/105 (86 astensioni)",
+      "expressed_emotion": "22/77 (54 astensioni)",
+      "interactive_action": "8/13 (3 astensioni)",
+      "layout_template": "13/16 (1 astensione)",
+      "social_story_topic": "8/12 (4 astensioni)",
+      "learning_objective": "4/48 (42 astensioni)",
+      "exercise_type": "1/30 (29 astensioni)",
+      "board_category": "0/51 (51 astensioni)"
+    },
+    "note": "La precisione riguarda solo i 121 casi con una scelta; sugli altri 332 il sistema si astiene."
   },
   "validation": {
     "total": 196,
-    "correct": 47,
-    "abstained": 145,
-    "coverage": 0.2602,
-    "selected_precision": 0.9216,
-    "overall_accuracy": 0.2398,
+    "correct": 42,
+    "wrong": 1,
+    "abstained": 153,
+    "coverage": 0.2194,
+    "selected_precision": 0.9767,
+    "overall_accuracy": 0.2143,
     "by_task": {
       "pictogram_disambiguation": "8/8",
-      "semantic_category": "6/6",
-      "communication_intent": "6/7",
-      "expressed_emotion": "8/8",
-      "interactive_action": "7/7",
-      "layout_template": "6/7",
-      "social_story_topic": "4/5",
-      "learning_objective": "1/2",
-      "exercise_type": "1/1",
-      "board_category": "0/0 (astensione)"
+      "semantic_category": "5/40 (35 astensioni)",
+      "communication_intent": "6/39 (33 astensioni)",
+      "expressed_emotion": "4/31 (27 astensioni)",
+      "interactive_action": "5/8 (3 astensioni)",
+      "layout_template": "7/8 (1 astensione)",
+      "social_story_topic": "6/15 (8 astensioni)",
+      "learning_objective": "1/22 (21 astensioni)",
+      "exercise_type": "0/6 (6 astensioni)",
+      "board_category": "0/19 (19 astensioni)"
     },
-    "note": "La precisione riguarda solo i 51 casi suggeriti; sugli altri 145 il sistema si astiene."
+    "note": "La precisione riguarda solo i 43 casi con una scelta; sugli altri 153 il sistema si astiene."
   },
   "policy": {
+    "derived_from": "horizon-multilingual-zeroshot-small",
+    "revalidated_on_large": false,
     "suggest_threshold": 0.05,
     "apply_threshold": 0.15,
     "min_margin": 0.37,
@@ -54,12 +78,15 @@
       "interactive_action": { "suggest_margin": 0.01, "apply_margin": 0.06 },
       "layout_template": { "suggest_margin": 0.01, "apply_margin": 0.02 },
       "learning_objective": { "suggest_margin": 0.40, "apply_margin": 0.50 }
-    }
+    },
+    "note": "Le soglie non sono state ricalibrate su Horizon Large: vanno considerate provvisorie."
   },
   "caveats": [
     "Corpus sintetico curato, non annotato da clinici o docenti.",
     "Le etichette derivano dal significato delle frasi, non dai punteggi del modello.",
-    "Il modello piccolo resta debole su board category, obiettivo e alcune emozioni: la policy si astiene.",
+    "Sul corpus completo Horizon Large ottiene 155 risposte corrette su 649 (23,88%), 9 errate e 485 astensioni; Horizon Small ne otteneva 147 (22,65%). Il guadagno misurato è di 8 casi.",
+    "Sulla disambiguazione dei pittogrammi, l'unico task usato in automatico dall'editor, entrambi i modelli ottengono 35/35: il modello Large non migliora questo flusso sul corpus.",
+    "Horizon Large è circa cinque volte più grande e la latenza media misurata è di circa 681 ms per caso contro 110 ms di Horizon Small.",
     "Le soglie vanno rivalidate su un corpus italiano annotato prima di aumentare la copertura."
   ]
 }

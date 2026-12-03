@@ -932,7 +932,7 @@ pub const OPERATIONS: &[Operation] = &[
     ),
 
     // ------------------------------------------------------------------
-    // Motore decisionale semantico (Horizon multilingual-zeroshot-small)
+    // Motore decisionale semantico (Horizon multilingual-zeroshot-large)
     // ------------------------------------------------------------------
     op!(
         "decision.status", "Stato del motore decisionale", "decisione", Some("decision_status"),

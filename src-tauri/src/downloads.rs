@@ -175,7 +175,7 @@ fn run_library(_app: &AppHandle, _id: &str) -> Result<String, String> {
 fn run_semantic(app: &AppHandle, id: &str) -> Result<String, String> {
     let engine = app.state::<Engine>();
     update(id, |task| {
-        task.phase = "Scarico il modello semantico Horizon (302 MB)…".to_string();
+        task.phase = "Scarico il modello semantico Horizon (circa 1,5 GB)…".to_string();
     });
     let report = crate::decision::model::install(&engine.paths, false)?;
     crate::decision::engine::invalidate_cached_engines();

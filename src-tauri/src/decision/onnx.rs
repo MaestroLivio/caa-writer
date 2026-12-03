@@ -1,4 +1,4 @@
-//! Adattatore ONNX per Horizon multilingual-zeroshot-small.
+//! Adattatore ONNX per Horizon multilingual-zeroshot-large.
 //!
 //! Carica `onnx/model_quantized.onnx` e `tokenizer.json` dalla cartella
 //! modelli dell'utente. Nessun altro classificatore neurale è ammesso.
@@ -178,8 +178,8 @@ impl HorizonScorer for OnnxHorizon {
 }
 
 fn threads_for_profile() -> usize {
-    // Su macchine con 4 GB di RAM meglio pochi thread: il modello è piccolo
-    // ma i tensori temporanei contano.
+    // Su macchine con 4 GB di RAM meglio pochi thread: Horizon Large pesa
+    // 1,5 GB e i tensori temporanei contano.
     let available = std::thread::available_parallelism()
         .map(|value| value.get())
         .unwrap_or(2);

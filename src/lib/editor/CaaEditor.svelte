@@ -40,9 +40,9 @@
   import { get } from "svelte/store";
   import { language } from "../i18n";
   import { isExplicitContent } from "../content-filter";
-  import type { CaaMode, CaaToken, Intensity, Alternative } from "../types";
-  import { classify, decisionUsable } from "../../lib/decision/client";
-  import { charLength, isNeuralMethod } from "../../lib/decision/ranking";
+  import type { CaaMode, CaaToken, Intensity } from "../types";
+  import { classify, decisionApplies, decisionUsable, warmupDecisionModel } from "../../lib/decision/client";
+  import { charLength } from "../../lib/decision/ranking";
 
   const unitKey = (pid: string, index: number) => `${pid}:${index}`;
 
@@ -239,8 +239,10 @@
   // Horizon reranking state (come in App.svelte)
   let horizonTimer: ReturnType<typeof setTimeout> | null = null;
   let horizonRunning = false;
-  const horizonApplied = new Set<string>();
-  const horizonAttempted = new Set<string>();
+  /// Ultima firma valutata per unità stabile: `<contesto>\0<candidati>`.
+  /// Rivaluta solo quando cambia la frase o l'insieme dei candidati, invece
+  /// di ripetere la stessa inferenza a ogni ridisegno.
+  const horizonSignatures = new Map<string, string>();
 
   let analyzeSeq = 0;
   let onlineBusy = false;
@@ -1055,19 +1057,44 @@
     }
   }
 
-  // Horizon reranking functions (mirroring App.svelte)
+  // Horizon reranking: unico scheduler della digitazione.
+  //
+  // Regole (docs/PLAN_HORIZON.md §1):
+  // - solo `decision.action == "apply"` cambia il documento; `suggest` resta
+  //   nel pannello;
+  // - la chiave è `unit_key`, stabile anche quando la digitazione sposta gli
+  //   indici delle parole successive;
+  // - una firma di frase e candidati evita di ripetere la stessa inferenza;
+  // - prima di applicare si rilegge il documento: testo, blocco, candidati e
+  //   frase devono essere ancora quelli della richiesta, altrimenti la
+  //   risposta è obsoleta e viene scartata.
   function scheduleHorizonRerank(delay = 1200) {
     if (!horizon || !isTauri()) return;
     if (horizonTimer) clearTimeout(horizonTimer);
     horizonTimer = setTimeout(() => void runHorizonRerank(), delay);
   }
 
-  async function applyHorizonSilently(
-    pid: string,
-    token: CaaToken,
-    alternative: Alternative
-  ): Promise<boolean> {
-    return applyAutomaticSymbols([{ pid, index: token.index, alternative }]) > 0;
+  function horizonCandidates(token: CaaToken): { id: string; label: string }[] {
+    const seen = new Set<string>();
+    const candidates: { id: string; label: string }[] = [];
+    const add = (id: string | null, label: string | null) => {
+      if (!id || seen.has(id)) return;
+      seen.add(id);
+      candidates.push({ id, label: (label || id).trim() || id });
+    };
+    add(token.symbol_id, token.meaning ?? token.symbol_label ?? token.surface);
+    for (const alternative of token.alternatives) {
+      add(alternative.symbol_id, alternative.meaning || alternative.label);
+    }
+    return candidates;
+  }
+
+  function horizonSentence(tokens: CaaToken[], sentenceIndex: number): string {
+    return tokens
+      .filter((item) => item.sentence_index === sentenceIndex && !item.is_punct)
+      .map((item) => item.surface)
+      .join(" ")
+      .trim();
   }
 
   async function runHorizonRerank() {
@@ -1083,36 +1110,20 @@
           if (processed >= 6) break outer;
           if (token.locked || token.hidden || token.is_punct || !token.symbol_id) continue;
           if (token.alternatives.length < 1) continue;
-          const key = `${documentKey}:${pid}:${token.index}:${token.surface}`;
-          if (horizonApplied.has(key) || horizonAttempted.has(key)) continue;
-          const seen = new Set<string>();
-          const candidates: { id: string; label: string }[] = [];
-          const add = (id: string | null, label: string | null) => {
-            if (!id || seen.has(id)) return;
-            seen.add(id);
-            candidates.push({ id, label: (label || id).trim() || id });
-          };
-          add(token.symbol_id, token.meaning ?? token.symbol_label ?? token.surface);
-          for (const alternative of token.alternatives) {
-            add(alternative.symbol_id, alternative.meaning || alternative.label);
-          }
-          if (candidates.length < 2) {
-            horizonAttempted.add(key);
-            continue;
-          }
-          horizonAttempted.add(key);
+          const unit = token.unit_key || `${pid}:${token.index}`;
+          const candidates = horizonCandidates(token);
+          if (candidates.length < 2) continue;
+          const sentence = horizonSentence(tokens, token.sentence_index) || token.surface;
+          const signature = `${sentence}\u0000${candidates.map((entry) => entry.id).join(",")}`;
+          if (horizonSignatures.get(unit) === signature) continue;
+          // Segnata subito: un contesto identico non si richiede due volte,
+          // nemmeno se la risposta arriva vuota o in errore.
+          horizonSignatures.set(unit, signature);
           processed += 1;
-          const sentence = tokens
-            .filter(
-              (item) => item.sentence_index === token.sentence_index && !item.is_punct
-            )
-            .map((item) => item.surface)
-            .join(" ")
-            .trim();
           const response = await classify({
             task: "pictogram_disambiguation",
             input: {
-              text: sentence || token.surface,
+              text: sentence,
               target: {
                 text: token.surface,
                 start: 0,
@@ -1121,33 +1132,41 @@
             },
             candidates,
             context: {
-              element_id: key,
-              cancel_key: key,
+              element_id: `${documentKey}:${unit}`,
+              cancel_key: `${documentKey}:${unit}`,
               document_revision: token.sentence_index,
             },
             options: {
               mode: "automatic",
               multi_label: false,
               priority: "medium",
-              timeout_ms: 6000,
+              timeout_ms: 8000,
             },
           });
+          if (!decisionApplies(response)) continue;
+          const selected = response!.selected_candidate_id!;
+          // Rilettura dello stato vivo: una risposta tardiva non deve
+          // sovrascrivere una scelta manuale o un'altra analisi.
+          const currentTokens = tokensByPid.get(pid);
+          const current = currentTokens?.find(
+            (item) => (item.unit_key || `${pid}:${item.index}`) === unit
+          );
           if (
-            !response ||
-            response.status !== "completed" ||
-            !isNeuralMethod(response.metadata.method) ||
-            !response.selected_candidate_id ||
-            response.selected_candidate_id === token.symbol_id
+            !currentTokens ||
+            !current ||
+            current.surface !== token.surface ||
+            current.hidden ||
+            current.locked ||
+            current.symbol_id === selected
           ) {
             continue;
           }
-          const alternative = token.alternatives.find(
-            (item) => item.symbol_id === response.selected_candidate_id
+          if (horizonSentence(currentTokens, current.sentence_index) !== sentence) continue;
+          const alternative = current.alternatives.find(
+            (item) => item.symbol_id === selected
           );
           if (!alternative) continue;
-          if (await applyHorizonSilently(pid, token, alternative)) {
-            horizonApplied.add(key);
-          }
+          applyAutomaticSymbols([{ pid, index: current.index, alternative }]);
         }
       }
     } finally {
@@ -1258,6 +1277,10 @@
 
     reportFormatting();
     schedule(30);
+    // Horizon Large impiega secondi al primo caricamento: anticiparlo evita
+    // che la prima richiesta scada per timeout e che il risultato venga
+    // scartato. La funzione è condivisa e silenziosa.
+    if (horizon && isTauri()) void warmupDecisionModel();
     return () => {
       cancelAnimationFrame(frameHandle);
       if (decorationFrame !== null) cancelAnimationFrame(decorationFrame);
@@ -1277,6 +1300,7 @@
     if (!view) return;
     analyzedSignature.clear();
     refinedSignature.clear();
+    horizonSignatures.clear();
     refineSeq += 1;
     schedule(60);
   });

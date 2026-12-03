@@ -982,9 +982,9 @@ import { resetDecisionStatus } from "../decision/client";
       <section class="block">
         <h3>Motore decisionale semantico</h3>
         <p class="hint">
-          Horizon multilingual-zeroshot-small · Apache-2.0 · 141M parametri · ONNX locale.
-          Il modello sceglie fra alternative già esistenti; non genera contenuti, non esegue
-          comandi e non modifica i documenti.
+          Horizon multilingual-zeroshot-large · Apache-2.0 · 568M parametri · ONNX locale.
+          Il modello sceglie fra alternative già calcolate e può applicare solo le scelte
+          automatiche marcate come sicure; non genera contenuti e non esegue comandi.
         </p>
         {#if decisionStatus}
           <dl class="facts">

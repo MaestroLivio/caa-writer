@@ -907,8 +907,9 @@ caa-cli template build-all --sources templates/sources --out resources/library
 
 ### 13.7 Motore decisionale semantico
 
-- Modello unico: `Horizon-Labs/multilingual-zeroshot-small` (Apache-2.0, 141M, ONNX
-  quantizzato 268 MB), revisione bloccata e hash verificati.
+- Modello unico: `Horizon-Labs/multilingual-zeroshot-large` (Apache-2.0, 568M, ONNX
+  quantizzato 1,5 GB), revisione bloccata e hash verificati. Sostituisce Horizon
+  Small: l'installazione rimuove la cartella del modello precedente.
 - Metodi condivisi da CLI, MCP e GUI: `decision.status`, `decision.classify`,
   `decision.audit`, `decision.validate`, `decision.calibrate`,
   `decision.model.status`, `decision.model.verify`, `decision.model.install`,
@@ -922,8 +923,11 @@ caa-cli template build-all --sources templates/sources --out resources/library
   casi, split 453/196). `decision.calibrate` restituisce margini globali e per
   task; `decision.validate` misura accuratezza, copertura, astensioni e latenza.
 - Reranking durante la digitazione: attivo se `neural_context` è acceso e il
-  modello è installato. Dopo 1,2 s di pausa rilavora fino a 6 token incerti;
-  non tocca scelte manuali, token bloccati o nascosti.
+  modello è installato. Un solo scheduler in `CaaEditor.svelte`: dopo 1,2 s di
+  pausa rilavora fino a 6 unità, con chiave `unit_key` e firma di frase e
+  candidati. Cambia il simbolo solo con `decision.action == "apply"`; prima di
+  applicare rilegge il token e scarta le risposte obsolete. Non tocca scelte
+  manuali, token bloccati o nascosti.
 - Integrazione frontend: `src/lib/decision/client.ts` e `ranking.ts`; il
   pannello delle alternative, la ricerca, il comunicatore (intenzione,
   tabella, emozione), Story Studio, il Resource Studio, l'ispettore elemento,

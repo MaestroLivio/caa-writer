@@ -143,6 +143,7 @@ pub fn run() {
             commands::print_window,
             commands::decision_status,
             commands::decision_classify,
+            commands::decision_warmup,
             commands::decision_model_install,
             commands::decision_model_remove,
             commands::decision_model_verify,

@@ -340,9 +340,9 @@ in una scheda dati.
 - Windows e Linux sono compilati dal workflow di release ma **non eseguiti su
   hardware reale** in questa sessione; il pannello Controlli non è stato provato
   su un touchscreen reale.
-- Il modello neurale opzionale (268 MB) non è incluso: si installa dal Gestore
-  pacchetti. Senza modello l'applicazione usa solo l'analisi deterministica e lo
-  dichiara.
+- Il modello neurale obbligatorio Horizon Large (circa 1,5 GB) non è incluso:
+  si scarica al primo avvio e si verifica con SHA-256. Senza modello
+  l'applicazione usa solo l'analisi deterministica e lo dichiara.
 - La stampa passa dal dialogo di sistema: margini e formato si impostano lì.
 - I pittogrammi ARASAAC si cercano online e diventano copie locali dell'utente;
   i repertori di terzi non sono nel repository.

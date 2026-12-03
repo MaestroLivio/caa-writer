@@ -38,8 +38,6 @@
   import { recordRecent } from "./lib/recent";
   import { freeBoardFromLayout, freeBoardSpec } from "./lib/freeboard";
   import { api, isTauri } from "./lib/api";
-  import { classify, decisionUsable } from "./lib/decision/client";
-  import { charLength, isNeuralMethod } from "./lib/decision/ranking";
   import { isExplicitContent } from "./lib/content-filter";
   import { rasterizeSymbols } from "./lib/raster";
   import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -109,10 +107,6 @@
   let webSearchOpen = $state(false);
   let webSearchWord = $state("");
   let tokensByParagraph = $state<Map<string, CaaToken[]>>(new Map());
-  let horizonTimer: number | undefined;
-  let horizonRunning = false;
-  const horizonApplied = new Set<string>();
-  const horizonAttempted = new Set<string>();
 
   /// Frase della parola selezionata: contesto per il DecisionEngine.
   const selectedContextText = $derived.by(() => {
@@ -838,7 +832,6 @@
 
   onDestroy(() => {
     if (speechPoll) clearInterval(speechPoll);
-    if (horizonTimer) window.clearTimeout(horizonTimer);
   });
 
   /// Primo avvio e primo avvio dopo un aggiornamento: il motore semantico e
@@ -2137,127 +2130,9 @@
     if (pendingSymbolIds(1).length > 0) scheduleSymbolHydration(150);
   }
 
-  // ---------------------------------------------------------------
-  // Reranking Horizon durante la digitazione
-  //
-  // Passa solo sui token incerti (confidence < 0,55), non bloccati e non
-  // nascosti. Le scelte manuali hanno confidence 1.0 e non vengono toccate.
-  // L'applicazione usa l'override di occorrenza, quindi resta stabile e
-  // reversibile con «Ripristina scelta».
-  function scheduleHorizonRerank(delay = 1200) {
-    if (!native || !settings.neural_context) return;
-    if (horizonTimer) window.clearTimeout(horizonTimer);
-    horizonTimer = window.setTimeout(() => void runHorizonRerank(), delay);
-  }
-
-  async function applyHorizonSilently(
-    pid: string,
-    token: CaaToken,
-    alternative: Alternative
-  ): Promise<boolean> {
-    if (!editor) return false;
-    const entries = [{ pid, index: token.index, alternative }];
-    let applied = editor.applyAutomaticSymbols(entries);
-    if (applied === 0) {
-      const fallback = tokensByParagraph.get(pid) ?? [token];
-      editor.setTokensForPid(pid, fallback);
-      applied = editor.applyAutomaticSymbols(entries);
-    }
-    return applied > 0;
-  }
-
-  async function runHorizonRerank() {
-    horizonTimer = undefined;
-    if (horizonRunning || !native || !settings.neural_context) return;
-    const usable = await decisionUsable();
-    if (!usable) return;
-    horizonRunning = true;
-    let processed = 0;
-    try {
-      outer: for (const [pid, tokens] of tokensByParagraph) {
-        for (const token of tokens) {
-          if (processed >= 6) break outer;
-          if (token.locked || token.hidden || token.is_punct || !token.symbol_id) continue;
-          // Applicazione diretta: tutti i token con alternative vengono rivalutati,
-          // indipendentemente dalla confidence iniziale.
-          if (token.alternatives.length < 1) continue;
-          const key = `${docKey}:${pid}:${token.index}:${token.surface}`;
-          if (horizonApplied.has(key) || horizonAttempted.has(key)) continue;
-          const seen = new Set<string>();
-          const candidates: { id: string; label: string }[] = [];
-          const add = (id: string | null, label: string | null) => {
-            if (!id || seen.has(id)) return;
-            seen.add(id);
-            candidates.push({ id, label: (label || id).trim() || id });
-          };
-          add(token.symbol_id, token.meaning ?? token.symbol_label ?? token.surface);
-          for (const alternative of token.alternatives) {
-            add(alternative.symbol_id, alternative.meaning || alternative.label);
-          }
-          if (candidates.length < 2) {
-            horizonAttempted.add(key);
-            continue;
-          }
-          horizonAttempted.add(key);
-          processed += 1;
-          const sentence = tokens
-            .filter(
-              (item) => item.sentence_index === token.sentence_index && !item.is_punct
-            )
-            .map((item) => item.surface)
-            .join(" ")
-            .trim();
-          const response = await classify({
-            task: "pictogram_disambiguation",
-            input: {
-              text: sentence || token.surface,
-              target: {
-                text: token.surface,
-                start: 0,
-                end: charLength(token.surface),
-              },
-            },
-            candidates,
-            context: {
-              element_id: key,
-              cancel_key: key,
-              document_revision: token.sentence_index,
-            },
-            options: {
-              mode: "automatic",
-              multi_label: false,
-              priority: "medium",
-              timeout_ms: 6000,
-            },
-          });
-          if (
-            !response ||
-            response.status !== "completed" ||
-            !isNeuralMethod(response.metadata.method) ||
-            !response.selected_candidate_id ||
-            response.selected_candidate_id === token.symbol_id
-          ) {
-            continue;
-          }
-          const alternative = token.alternatives.find(
-            (item) => item.symbol_id === response.selected_candidate_id
-          );
-          if (!alternative) continue;
-          if (await applyHorizonSilently(pid, token, alternative)) {
-            horizonApplied.add(key);
-          }
-        }
-      }
-    } finally {
-      horizonRunning = false;
-    }
-    if (processed >= 6) scheduleHorizonRerank(500);
-  }
-
   function onAnalyzed(map: Map<string, CaaToken[]>) {
     tokensByParagraph = map;
     scheduleSymbolHydration();
-    scheduleHorizonRerank();
     dirty = true;
     persistWebDraft();
     // Dopo un'unione, una separazione o un annullamento l'indice può puntare a

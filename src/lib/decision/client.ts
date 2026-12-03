@@ -114,6 +114,36 @@ export async function classify(request: DecisionRequest): Promise<DecisionRespon
   }
 }
 
+/// Vero solo quando la risposta autorizza a cambiare il documento senza
+/// conferma. `suggest` e `abstain` non modificano mai il testo: il primo si
+/// mostra nel pannello, il secondo resta un silenzio esplicito.
+export function decisionApplies(response: DecisionResponse | null): boolean {
+  return Boolean(
+    response &&
+      response.status === "completed" &&
+      response.decision?.action === "apply" &&
+      response.selected_candidate_id
+  );
+}
+
+let warmupRequest: Promise<void> | null = null;
+
+/// Carica i pesi Horizon una volta, quando l'editor è pronto.
+///
+/// Con il modello Large il primo caricamento dura diversi secondi: anticiparlo
+/// evita che la prima richiesta scada per timeout e che il suo risultato venga
+/// scartato. La chiamata è silenziosa e non classifica testo dell'utente.
+export function warmupDecisionModel(): Promise<void> {
+  if (!isTauri()) return Promise.resolve();
+  if (!warmupRequest) {
+    warmupRequest = api
+      .decisionWarmup()
+      .then(() => undefined)
+      .catch(() => undefined);
+  }
+  return warmupRequest;
+}
+
 /// Invalida lo stato memorizzato dopo installazione/rimozione del modello.
 export function resetDecisionStatus() {
   cachedStatus = null;

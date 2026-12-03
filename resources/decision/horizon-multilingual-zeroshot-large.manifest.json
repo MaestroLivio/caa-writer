@@ -1,0 +1,63 @@
+{
+  "model_id": "horizon-multilingual-zeroshot-large",
+  "repository": "Horizon-Labs/multilingual-zeroshot-large",
+  "revision": "5ffbaf9e52d2006798df0a9f58f221273868f8cb",
+  "runtime": "onnxruntime",
+  "runtime_version": "1.20",
+  "tokenizer_version": "tokenizers-0.21",
+  "license": "Apache-2.0",
+  "parameters": 568000000,
+  "architecture": "XLM-RoBERTa-large (bge-m3 encoder) sequence classification, 24 layers, hidden 1024, vocabulary 250002, context 8194",
+  "input_format": "text pair (premise, hypothesis); ONNX inputs input_ids and attention_mask (int64, dynamic batch and sequence); output logits [not_entailment, entailment]",
+  "language": "multilingual, Italian labels and hypotheses supported (v1.3)",
+  "offline_after_install": true,
+  "minimum_app_version": "0.15.20",
+  "files": [
+    {
+      "path": "config.json",
+      "sha256": "7bab607ab5e3abbbd0e0e936ea3101e99b0e7f4c221e8488beeff717979ffc26",
+      "bytes": 900
+    },
+    {
+      "path": "tokenizer.json",
+      "sha256": "3ee07b0627e1f146993a8171d7823f35beab87e4938b7741bdee0cc315005d91",
+      "bytes": 17098184
+    },
+    {
+      "path": "tokenizer_config.json",
+      "sha256": "a62b2b6784f990259fddef5f16388693a8043be4f69179e6a5257eeb3f9abac4",
+      "bytes": 444
+    },
+    {
+      "path": "special_tokens_map.json",
+      "sha256": "8c785abebea9ae3257b61681b4e6fd8365ceafde980c21970d001e834cf10835",
+      "bytes": 964
+    },
+    {
+      "path": "onnx/model_quantized.onnx",
+      "sha256": "5be69cf31b8eaf05a7d444fc748c860e82936ebac433ccef0a4c65a6d18ee6dc",
+      "bytes": 1478507418
+    },
+    {
+      "path": "SHA256SUMS",
+      "sha256": "d9148eb45507e60794c3f5682e247739464a4c56a42a1a304f797f41d3f117c6",
+      "bytes": 777
+    },
+    {
+      "path": "LICENSE",
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "bytes": 11358
+    },
+    {
+      "path": "NOTICE",
+      "sha256": "840c1e8bb6b89431fd9d594599f45e58619a03e401530619643b5a70912e9b22",
+      "bytes": 1556
+    }
+  ],
+  "notes": [
+    "La model card dichiara etichette e template storicamente in inglese; la versione v1.3 aggiunge etichette native e il progetto usa ipotesi italiane.",
+    "Il quantizzato int8 mantiene l'accuratezza del modello fp32 secondo onnx/quantization_check.json pubblicato dall'autore.",
+    "I punteggi zero-shot non sono probabilità calibrate: le soglie del ConfidencePolicy vanno rivalidate sul modello Large.",
+    "Il modello Large è circa cinque volte più grande e più lento di Horizon Small: il download obbligatorio richiede circa 1,5 GB e l'inferenza pesa di più sulla CPU."
+  ]
+}

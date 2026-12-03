@@ -588,6 +588,26 @@ impl DecisionEngine {
         self.scheduler.submit(request, priority, timeout)
     }
 
+    /// Carica i pesi neurali fuori dal percorso di una richiesta reale.
+    ///
+    /// Con Horizon Large il primo caricamento dura diversi secondi: farlo
+    /// mentre l'utente scrive significa far scadere la prima richiesta e
+    /// scartarne il risultato. Il caricamento è condiviso dalla sessione
+    /// ONNX, quindi questa chiamata non duplica i pesi.
+    /// Restituisce i millisecondi impiegati (0 quando non c'è un modello).
+    pub fn warmup(&self) -> u64 {
+        let scorer = match self.core.lock() {
+            Ok(core) => Arc::clone(&core.scorer),
+            Err(_) => return 0,
+        };
+        if !scorer.is_neural() {
+            return 0;
+        }
+        let started = Instant::now();
+        let _ = scorer.score(&[("carica".to_string(), "carica".to_string())]);
+        started.elapsed().as_millis() as u64
+    }
+
     pub fn status(&self, model_status: serde_json::Value) -> serde_json::Value {
         let (hits, misses) = self
             .core
