@@ -29,7 +29,7 @@ funzionalità compatibili, `PATCH` per correzioni compatibili.
 - Android e iOS non sono stati provati con Horizon Large; 1,7–2,0 GB di RAM
   con la sessione attiva.
 
-## Non rilasciato
+## 0.16.9 — 2026-12-03
 
 ### Correzioni
 
