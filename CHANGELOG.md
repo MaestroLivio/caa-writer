@@ -4,6 +4,31 @@ Tutte le date sono in formato ISO (AAAA-MM-GG). Il progetto segue SemVer:
 `MAJOR` per cambi incompatibili del formato o delle preferenze, `MINOR` per
 funzionalità compatibili, `PATCH` per correzioni compatibili.
 
+## 0.17.0 — 2026-12-03
+
+### Modifiche
+
+- **Motore semantico Horizon Large.** Il modello locale passa a
+  `Horizon-Labs/multilingual-zeroshot-large` (Apache-2.0, 568M parametri,
+  XLM-RoBERTa-large) nello stesso pacchetto obbligatorio; il download passa da
+  circa 302 MB a circa 1,5 GB e l'installazione rimuove i pesi del modello
+  precedente, senza doppio download a regime.
+- **Soglie ricalibrate sul modello nuovo.** Con i margini tarati su Horizon
+  Small il modello grande dava 155/649 risposte corrette (23,88%); con la
+  calibrazione su Large si arriva a **308/649 (47,46%)**, copertura 55,47% e
+  holdout 51,5% di copertura con 88,1% di precisione.
+- **Un solo scheduler di rerank** in `CaaEditor`, con chiave stabile
+  `unit_key`, firma di frase e candidati e rilettura del token prima di
+  applicare; le risposte obsolete vengono scartate. `UniversalEditor` applica
+  le stesse regole a un massimo di 6 unità e carica i pesi all'apertura.
+- **«Verifica simboli» su richiesta** (Revisione > Semantica): esamina fino a
+  12 unità, elenca i suggerimenti con il margine e non modifica il documento.
+
+### Limiti
+
+- Android e iOS non sono stati provati con Horizon Large; 1,7–2,0 GB di RAM
+  con la sessione attiva.
+
 ## Non rilasciato
 
 ### Correzioni
