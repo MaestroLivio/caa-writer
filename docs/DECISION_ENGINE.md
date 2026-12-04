@@ -231,10 +231,11 @@ scarto delle risposte obsolete:
 
 | Editor | File | Task | Comportamento |
 |---|---|---|---|
-| Digitazione | `src/lib/editor/CaaEditor.svelte` | `pictogram_disambiguation` | unico scheduler dopo 1,2 s di pausa; fino a 6 unità per passata; chiave `unit_key`, firma di frase e candidati, rilettura del token prima di applicare; cambia il simbolo solo con azione `apply` |
+| Digitazione | `src/lib/editor/CaaEditor.svelte` | `pictogram_disambiguation` | dopo la pausa, fino a 6 unità per passata; il candidato selezionato dal modello in modalità `suggest` diventa il simbolo di default delle unità automatiche. Risposte obsolete e scelte manuali escluse. |
+| Completamento della parola | `src/lib/editor/CaaEditor.svelte` | `semantic_search_ranking` | riordina candidati locali compatibili con il prefisso. Il testo cambia solo dopo la conferma della proposta. |
 | Composizione frase | `UniversalEditor.svelte` | `pictogram_disambiguation` | stesse regole, al massimo 6 unità per frase composta; pesi caricati all'apertura |
 | Revisione su richiesta | `App.svelte` (Ribbon «Verifica simboli») | `pictogram_disambiguation` | esamina fino a 12 unità del documento, elenca i suggerimenti con il margine e **non modifica nulla** |
-| Alternative del pittogramma | `SidePanel.svelte` | `pictogram_disambiguation` | riordina le alternative, mostra «suggerito»; non modifica il simbolo |
+| Alternative del pittogramma | `SidePanel.svelte` | assegnazione dell'editor | mostra in testa il simbolo effettivamente assegnato. |
 | Ricerca nel pannello | `SidePanel.svelte` | `semantic_search_ranking` | riordina i risultati già recuperati |
 | Categoria semantica | `SidePanel.svelte` | `semantic_category` | mostra la categoria suggerita della parola |
 | Coerenza CAA | `SidePanel.svelte` | `caa_semantic_coherence` | verifica dedicata su richiesta, con esito o astensione |

@@ -1027,26 +1027,15 @@ impl Database {
             .flatten()
     }
 
-    /// Global Symbols è un repertorio esterno che può restituire materiale per
-    /// adulti. Resta attivo solo quando l'utente ha scelto **sia** «contenuti
-    /// espliciti» **sia** «Global Symbols» nelle preferenze (`ui.settings`):
-    /// un valore assente, illeggibile o incoerente vale disattivato. Il
-    /// controllo è nel motore, non solo nell'interfaccia, così anche la
-    /// simbolizzazione automatica e le importazioni restano coerenti.
     pub fn global_symbols_enabled(&self) -> bool {
-        let Some(raw) = self.setting("ui.settings") else {
-            return false;
-        };
-        let Ok(value) = serde_json::from_str::<serde_json::Value>(&raw) else {
-            return false;
-        };
-        let flag = |name: &str| {
-            value
-                .get(name)
-                .and_then(|item| item.as_bool())
-                .unwrap_or(false)
-        };
-        flag("global_symbols") && flag("show_explicit_symbols")
+        self.ui_flag("global_symbols")
+    }
+
+    pub fn ui_flag(&self, name: &str) -> bool {
+        self.setting("ui.settings")
+            .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok())
+            .and_then(|value| value.get(name).and_then(|item| item.as_bool()))
+            .unwrap_or(false)
     }
 
     /// Clausola SQL statica per escludere il repertorio Global Symbols quando
@@ -1339,13 +1328,13 @@ mod tests {
     }
 
     #[test]
-    fn global_symbols_needs_both_explicit_and_provider_choice() {
+    fn global_symbols_is_independent_from_explicit_choice() {
         let mut db = Database::open_memory().unwrap();
         db.migrate().unwrap();
         assert!(!db.global_symbols_enabled(), "senza preferenze è spento");
         db.set_setting("ui.settings", r#"{"global_symbols":true}"#)
             .unwrap();
-        assert!(!db.global_symbols_enabled(), "serve anche l'opzione espliciti");
+        assert!(db.global_symbols_enabled(), "il filtro espliciti resta indipendente");
         db.set_setting("ui.settings", r#"{"show_explicit_symbols":true}"#)
             .unwrap();
         assert!(!db.global_symbols_enabled(), "i contenuti espliciti da soli non bastano");

@@ -3,6 +3,8 @@
 // anatomici espliciti e materiali per adulti. L'utente può riattivarli dalle
 // impostazioni quando il contesto è appropriato.
 
+import onlineTerms from "./explicit-online.json" with { type: "json" };
+
 const EXPLICIT_TERMS = [
   "vagina",
   "vaginale",
@@ -40,10 +42,8 @@ const EXPLICIT_TERMS = [
   "pap test",
   "preservativo",
   "profilattico",
-  "transessuale",
   "erotico",
   "erotica",
-  "strip",
   "spogliarello",
   "prostituta",
   "prostituto",
@@ -116,7 +116,6 @@ const EXPLICIT_TERMS = [
   "erotically",
   "striptease",
   "stripper",
-  "stripping",
   "prostitute",
   "prostitutes",
   "prostitution",
@@ -142,6 +141,7 @@ const EXPLICIT_TERMS = [
   "fucked",
   "fucking",
   "fucker",
+  ...onlineTerms,
 ];
 
 function normalize(value: string): string {
@@ -149,19 +149,22 @@ function normalize(value: string): string {
     .toLocaleLowerCase("it")
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-z0-9àèéìòù\s']/g, " ")
+    .replace(/[^a-z0-9]+/g, " ")
     .replace(/\s+/g, " ")
     .trim();
 }
 
+const explicitPatterns = [...new Set(EXPLICIT_TERMS.map(normalize))];
+
 export function isExplicitContent(...values: Array<string | null | undefined>): boolean {
-  const text = normalize(values.filter(Boolean).join(" "));
-  if (!text) return false;
-  return EXPLICIT_TERMS.some((term) => {
-    const normalized = normalize(term);
-    if (normalized.includes(" ")) return text.includes(normalized);
-    // Parola intera o inizio di parola (es. «vagina», «vaginale»).
-    return new RegExp(`(^|\\s)${normalized}(\\s|$|')`).test(text);
+  // Le parole composte sono delimitate come le singole parole; non si uniscono
+  // frammenti di campi diversi. Le etichette alimentari non descrivono anatomia umana.
+  return values.some((value) => {
+    if (!value) return false;
+    const text = ` ${normalize(value)
+      .replace(/\b(chicken|turkey|duck) breasts?\b/g, "$1")
+      .replace(/\b(petto|seno) (di )?(pollo|tacchino|anatra)\b/g, "$3")} `;
+    return explicitPatterns.some((term) => text.includes(` ${term} `));
   });
 }
 

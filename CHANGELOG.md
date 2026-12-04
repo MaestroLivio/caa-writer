@@ -4,6 +4,19 @@ Tutte le date sono in formato ISO (AAAA-MM-GG). Il progetto segue SemVer:
 `MAJOR` per cambi incompatibili del formato o delle preferenze, `MINOR` per
 funzionalità compatibili, `PATCH` per correzioni compatibili.
 
+## 0.18.0 — 2026-12-04
+
+- **Pittogrammi contestuali durante la scrittura.** Editor e pannello Simbolo
+  mostrano la stessa associazione, comprese le affinità proposte dal motore.
+  Le associazioni bloccate restano protette.
+- **Completamento delle parole** nell’editor di testo, nelle pagine di testo
+  dell’editor universale e nell’editor Utilizzatore. Fino a tre proposte con
+  pittogramma se disponibile, selezionabili con clic o `Ctrl+1/2/3`.
+  Le impostazioni consentono di disattivare la fascia o cambiare combinazione.
+- **Impostazioni per categorie** e ricerca locale e online condivisa tra
+  pannello Simbolo e Utilizzatore. Global Symbols si attiva dal pannello,
+  senza download del repertorio, e il filtro dei metadati resta indipendente.
+
 ## 0.17.0 — 2026-12-03
 
 ### Modifiche

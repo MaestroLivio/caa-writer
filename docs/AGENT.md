@@ -925,12 +925,16 @@ caa-cli template build-all --sources templates/sources --out resources/library
   Soglie ricalibrate su Large: margine 0,12 per suggerire e 0,44 per applicare,
   più margini per task. Corpus completo: 308/649 corrette (47,46%), holdout
   51,5% di copertura e 88,1% di precisione.
-- Reranking durante la digitazione: attivo se `neural_context` è acceso e il
-  modello è installato. Un solo scheduler in `CaaEditor.svelte`: dopo 1,2 s di
-  pausa rilavora fino a 6 unità, con chiave `unit_key` e firma di frase e
-  candidati. Cambia il simbolo solo con `decision.action == "apply"`; prima di
-  applicare rilegge il token e scarta le risposte obsolete. Non tocca scelte
-  manuali, token bloccati o nascosti.
+- Reranking durante la digitazione: se `neural_context` è acceso e il
+  modello è installato, `CaaEditor.svelte` rivaluta fino a 6 unità per passata.
+  Il candidato scelto dal modello in modalità `suggest` diventa il pittogramma
+  di default sulle unità automatiche, anche quando è un'affinità. Il pannello
+  mostra il pittogramma corrente in testa. Le risposte obsolete, le scelte
+  manuali e i token bloccati o nascosti sono esclusi.
+- Completamento della parola: il lessico e l'indice locale forniscono i
+  candidati, Horizon può riordinarli nel contesto. `predictive_suggestions` e
+  `prediction_modifier` regolano visibilità e scorciatoia (`Ctrl+1/2/3` di
+  default). Confermare la proposta è l'unico passo che riscrive il testo.
 - Integrazione frontend: `src/lib/decision/client.ts` e `ranking.ts`; il
   pannello delle alternative, la ricerca, il comunicatore (intenzione,
   tabella, emozione), Story Studio, il Resource Studio, l'ispettore elemento,

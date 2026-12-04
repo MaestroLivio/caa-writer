@@ -14,6 +14,7 @@ use std::time::Duration;
 use base64::Engine as _;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use unicode_normalization::{char::is_combining_mark, UnicodeNormalization};
 
 use crate::database::Database;
 use crate::util::now_iso;
@@ -27,10 +28,41 @@ const MAX_DOWNLOAD_BYTES: usize = 10 * 1024 * 1024;
 const MAX_TERMS: usize = 4;
 /// Cambia quando cambia la semantica dei risultati: invalida la cache vecchia
 /// senza cancellare il database (le righe precedenti restano inutilizzate).
-const CACHE_VERSION: &str = "2";
+const CACHE_VERSION: &str = "3";
+
+fn explicit_metadata(value: &str) -> bool {
+    static TERMS: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    let normalized = value
+        .nfkd()
+        .filter(|ch| !is_combining_mark(*ch))
+        .flat_map(char::to_lowercase)
+        .map(|ch| if ch.is_alphanumeric() { ch } else { ' ' })
+        .collect::<String>();
+    let text = format!(" {} ", normalized.split_whitespace().collect::<Vec<_>>().join(" "));
+    TERMS
+        .get_or_init(|| {
+            let words: Vec<String> = serde_json::from_str(include_str!("../../src/lib/explicit-online.json"))
+                .expect("elenco dei termini espliciti non valido");
+            words.into_iter().map(|word| format!(" {word} ")).collect()
+        })
+        .iter()
+        .any(|word| text.contains(word))
+}
+
+fn allowed_external_result(db: &Database, result: &OnlineResult) -> bool {
+    if result.provider == PROVIDER_GLOBAL_SYMBOLS && !db.global_symbols_enabled() {
+        return false;
+    }
+    db.ui_flag("show_explicit_symbols")
+        || !(result.explicit
+            || [Some(result.title.as_str()), Some(result.source.as_str()), result.page_url.as_deref()]
+                .into_iter().flatten().any(explicit_metadata))
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OnlineResult {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub explicit: bool,
     pub provider: String,
     pub id: String,
     pub title: String,
@@ -130,14 +162,10 @@ pub fn delete_custom_provider(db: &Database, id: &str) -> Result<(), String> {
 
 pub fn providers_with_db(db: &Database) -> Vec<OnlineProviderInfo> {
     let mut out = providers();
-    // Global Symbols non è un provider sempre attivo: può restituire materiale
-    // per adulti e si abilita solo insieme ai contenuti espliciti. L'elenco
-    // mostrato nelle impostazioni deve dire la verità, non fingersi attivo.
     if !db.global_symbols_enabled() {
         for provider in out.iter_mut().filter(|p| p.id == PROVIDER_GLOBAL_SYMBOLS) {
             provider.enabled = false;
-            provider.note = "Disattivato per impostazione predefinita: si abilita nelle impostazioni \
-                             solo insieme a «Mostra contenuti espliciti (adulti)»."
+            provider.note = "Disattivato per impostazione predefinita: si abilita dal pannello Simbolo."
                 .to_string();
         }
     }
@@ -193,6 +221,7 @@ fn fetch_custom(provider: &CustomProvider, query: &str) -> Result<OnlineResponse
             continue;
         }
         results.push(OnlineResult {
+            explicit: false,
             provider: provider.id.clone(),
             id: item
                 .get("id")
@@ -502,6 +531,7 @@ pub fn parse_wikimedia(value: &Value, query: &str) -> OnlineResponse {
                 .and_then(|value| value.as_str())
                 .map(str::to_string);
             results.push(OnlineResult {
+                explicit: false,
                 provider: PROVIDER_WIKIMEDIA.to_string(),
                 id: page
                     .get("pageid")
@@ -584,6 +614,7 @@ fn parse_arasaac(value: &Value, query: &str) -> OnlineResponse {
                 .unwrap_or_else(|| query.to_string());
             let image_url = format!("https://static.arasaac.org/pictograms/{id}/{id}_300.png");
             results.push(OnlineResult {
+                explicit: false,
                 provider: PROVIDER_ARASAAC.to_string(),
                 id: id.to_string(),
                 title,
@@ -831,6 +862,9 @@ fn parse_global_symbols(value: &Value, query: &str) -> Vec<OnlineResult> {
             ))
         };
         out.push(OnlineResult {
+            explicit: ["description", "text_diacritised"].into_iter()
+                .filter_map(|field| item.get(field).and_then(Value::as_str))
+                .any(explicit_metadata),
             provider: PROVIDER_GLOBAL_SYMBOLS.to_string(),
             id: format!("gs-{id}"),
             title: label.to_string(),
@@ -931,6 +965,7 @@ fn parse_openverse(value: &Value, query: &str) -> Vec<OnlineResult> {
             .and_then(|v| v.as_str())
             .unwrap_or("Openverse");
         out.push(OnlineResult {
+            explicit: false,
             provider: PROVIDER_OPENVERSE.to_string(),
             id: format!("ov-{id}"),
             title: item
@@ -981,8 +1016,7 @@ pub fn search_global_symbols(db: &Database, term: &str) -> Result<OnlineResponse
     }
     if !db.global_symbols_enabled() {
         return Err(
-            "Global Symbols è disattivato. Si attiva nelle impostazioni solo insieme a \
-             «Mostra contenuti espliciti (adulti)»."
+            "Global Symbols è disattivato. Si attiva dal pannello Simbolo."
                 .to_string(),
         );
     }
@@ -995,7 +1029,7 @@ pub fn search_global_symbols(db: &Database, term: &str) -> Result<OnlineResponse
             Ok(OnlineResponse {
                 provider: PROVIDER_GLOBAL_SYMBOLS.to_string(),
                 query: query.to_string(),
-                results,
+                results: results.into_iter().filter(|result| allowed_external_result(db, result)).collect(),
                 cached: false,
                 warnings: Vec::new(),
             })
@@ -1008,7 +1042,7 @@ pub fn search_global_symbols(db: &Database, term: &str) -> Result<OnlineResponse
             Ok(OnlineResponse {
                 provider: PROVIDER_GLOBAL_SYMBOLS.to_string(),
                 query: query.to_string(),
-                results: cached,
+                results: cached.into_iter().filter(|result| allowed_external_result(db, result)).collect(),
                 cached: true,
                 warnings: vec![format!(
                     "Global Symbols: rete non disponibile, uso la cache locale del termine «{query}»."
@@ -1033,8 +1067,7 @@ pub fn search(
     // Wikimedia è disattivato su richiesta: le fotografie generiche non sono
     // pittogrammi CAA. Il provider resta elencato ma non viene interrogato.
     // Global Symbols entra nell'elenco solo se l'utente lo ha abilitato
-    // insieme ai contenuti espliciti: è un repertorio non filtrato per
-    // l'infanzia.
+    // dal pannello Simbolo. Il filtro dei contenuti espliciti è indipendente.
     let mut fetchers: Vec<(&str, fn(&str) -> Result<OnlineResponse, String>)> =
         vec![(PROVIDER_ARASAAC, fetch_arasaac)];
     if db.global_symbols_enabled() {
@@ -1108,6 +1141,7 @@ pub fn search(
             Err(error) => warnings.push(format!("{}: {error}", provider.id)),
         }
     }
+    combined.retain(|result| allowed_external_result(db, result));
     if combined.is_empty() {
         return Err(format!(
             "Nessun risultato dai provider attivi per «{}». Verifica la connessione o prova un altro termine.",
@@ -1519,6 +1553,9 @@ pub fn save_result(
     lemma: &str,
     collection: &str,
 ) -> Result<String, String> {
+    if !allowed_external_result(db, result) {
+        return Err("Pittogramma escluso dalle preferenze di ricerca online.".to_string());
+    }
     let bytes = download_bytes(&result.image_url)?;
     let detected = crate::pictogram_import::detect_format(&bytes);
     if !detected.decoder_available() {
@@ -1583,6 +1620,38 @@ mod tests {
         db.migrate().unwrap();
         let error = search_global_symbols(&db, "cane").unwrap_err();
         assert!(error.contains("disattivato"), "errore inatteso: {error}");
+    }
+
+    #[test]
+    fn global_symbols_filters_metadata_even_when_provider_is_enabled() {
+        let mut db = Database::open_memory().unwrap();
+        db.migrate().unwrap();
+        db.set_setting("ui.settings", r#"{"global_symbols":true,"show_explicit_symbols":false}"#)
+            .unwrap();
+        let value = serde_json::json!([
+            {
+                "text": "animal",
+                "picto": {"id": 1, "image_url": "https://globalsymbols.com/animal.png"}
+            },
+            {
+                "text": "person",
+                "description": "L'orgasmo",
+                "picto": {"id": 2, "image_url": "https://globalsymbols.com/person.png"}
+            },
+            {
+                "text": "sexual-intercourse",
+                "picto": {"id": 3, "image_url": "https://globalsymbols.com/third.png"}
+            }
+        ]);
+        let results = parse_global_symbols(&value, "animal");
+        assert_eq!(results.len(), 3);
+        assert!(allowed_external_result(&db, &results[0]));
+        assert!(!allowed_external_result(&db, &results[1]));
+        assert!(!allowed_external_result(&db, &results[2]));
+        assert!(!explicit_metadata("Essex, backstage strip lighting"));
+        db.set_setting("ui.settings", r#"{"global_symbols":true,"show_explicit_symbols":true}"#)
+            .unwrap();
+        assert!(allowed_external_result(&db, &results[1]));
     }
 
     #[test]

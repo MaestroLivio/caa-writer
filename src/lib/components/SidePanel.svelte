@@ -1,8 +1,11 @@
 <script lang="ts">
+  import GlobalSymbolsChoice from "./GlobalSymbolsChoice.svelte";
+  import OnlinePictogramChoices from "./OnlinePictogramChoices.svelte";
+  import { preparePanelPictogram, rankPanelPictograms, searchPanelPictograms } from "../pictogram-search";
   import { onDestroy, onMount } from "svelte";
   import { api, isTauri } from "../api";
-  import { classify, decisionUsable, rerankPictograms } from "../decision/client";
-  import { isNeuralMethod, rankMap, reorderByScores } from "../decision/ranking";
+  import { classify, decisionUsable } from "../decision/client";
+  import { isNeuralMethod } from "../decision/ranking";
   import { isExplicitContent } from "../content-filter";
   import ModelManager from "./ModelManager.svelte";
   import type { AssociationScope } from "../workspace/layout";
@@ -419,16 +422,6 @@
   // DecisionEngine: riordino semantico delle alternative. La risposta è
   // asincrona e viene scartata se la selezione è cambiata nel frattempo.
   let decisionEnabled = $state(false);
-  let decisionScores = $state<Record<string, number>>({});
-  let decisionSuggested = $state<string | null>(null);
-  let decisionMethod = $state("");
-  let decisionSeq = 0;
-  let decisionTimer: number | undefined;
-  let decisionSignature = "";
-  let searchDecisionScores = $state<Record<string, number>>({});
-  let searchDecisionSeq = 0;
-  let searchDecisionTimer: number | undefined;
-  let searchDecisionSignature = "";
   let semanticCategory = $state<string | null>(null);
   let semanticCategoryKey = "";
   let semanticCategorySeq = 0;
@@ -447,43 +440,30 @@
     ).slice(0, current ? 23 : 24);
     // Il simbolo già attribuito resta in testa: è quello che l'utente vede
     // nel testo e deve poter ritrovare (e riapplicare) nel pannello.
-    const list = current ? [current, ...others] : others;
-    return reorderByScores(list, decisionScores, current?.symbol_id ?? null);
+    return current ? [current, ...others] : [];
   });
 
-  const decisionSuggestedLabel = $derived.by(() => {
-    if (!decisionSuggested) return null;
-    return (
-      mergedAlternatives.find((item) => item.symbol_id === decisionSuggested)?.label ??
-      null
-    );
-  });
-
-  const searchDisplay = $derived.by(() => {
-    const word = normalizeText(searchQuery);
-    const ranked = rankAlternatives(safeSearchResults, word).slice(0, 24);
-    return reorderByScores(ranked, searchDecisionScores, null);
-  });
+  const searchDisplay = $derived.by(() => safeSearchResults);
 
   async function applyFromPanel(alternative: Alternative) {
     const fromSearch = searchActive;
+    const target = selected;
     if (fromSearch) onAssociationScope(searchScope);
-    const prepared = applyMedia(alternative);
+    let prepared: Alternative = applyMedia(alternative);
     // Prima di applicare, assicura che il pittogramma scelto sia davvero
     // disponibile in locale: gli ARASAAC con file mancante vengono scaricati
     // e salvati nella cartella dati dell'utente.
     if (prepared.symbol_id && !prepared.svg && !prepared.image) {
       try {
-        const hydrated = await api.hydrateSymbols([prepared.symbol_id]);
-        const value = hydrated[prepared.symbol_id];
-        if (value) {
-          if (value.startsWith("data:")) prepared.image = value;
-          else prepared.svg = value;
-        }
+        prepared = await preparePanelPictogram(prepared);
       } catch {
         /* offline: l'idratazione riproverà al prossimo tentativo */
       }
     }
+    if (!selected || !target || target.pid !== selected.pid ||
+      target.token.unit_key !== selected.token.unit_key ||
+      target.token.index !== selected.token.index ||
+      target.token.surface !== selected.token.surface) return;
     searchActive = false;
     searchQuery = "";
     searchResults = [];
@@ -496,6 +476,7 @@
   let translatedQuery = $state("");
   let translateBusy = $state(false);
   let searchResults = $state<Alternative[]>([]);
+  let manualOnline = $state<OnlineResult[]>([]);
   let searchBusy = $state(false);
   let searchSeq = 0;
   let contextChoice = $state("scuola");
@@ -574,90 +555,7 @@
     window.addEventListener("caa-decision-changed", refreshDecisionAvailability);
   });
   onDestroy(() => {
-    if (decisionTimer) window.clearTimeout(decisionTimer);
     window.removeEventListener("caa-decision-changed", refreshDecisionAvailability);
-  });
-
-  $effect(() => {
-    const token = selected?.token;
-    const alternatives = mergedAlternatives;
-    const context = contextText;
-    const usable = decisionEnabled;
-    if (!usable || !token || token.locked || alternatives.length < 2) {
-      decisionScores = {};
-      decisionSuggested = null;
-      decisionMethod = "";
-      return;
-    }
-    const ids = alternatives
-      .map((item) => item.symbol_id)
-      .filter(Boolean)
-      .sort()
-      .join(",");
-    const signature = `${selected!.pid}:${token.index}:${token.surface}:${ids}`;
-    if (signature === decisionSignature) return;
-    decisionSignature = signature;
-    const seq = ++decisionSeq;
-    if (decisionTimer) window.clearTimeout(decisionTimer);
-    decisionTimer = window.setTimeout(() => {
-      void (async () => {
-        const response = await rerankPictograms({
-          text: context,
-          word: token.surface,
-          alternatives,
-          cancelKey: `${selected!.pid}:${token.index}:${token.surface}`,
-          requestId: `side-${seq}`,
-        });
-        if (seq !== decisionSeq) return;
-        if (!response || response.status !== "completed") return;
-        if (!isNeuralMethod(response.metadata.method)) return;
-        decisionScores = rankMap(response);
-        decisionSuggested = response.selected_candidate_id;
-        decisionMethod = response.metadata.method;
-      })();
-    }, 450);
-  });
-
-  // Reranking semantico dei risultati di ricerca: stessa coda, chiave diversa.
-  $effect(() => {
-    const active = searchActive;
-    const query = searchQuery.trim();
-    const results = safeSearchResults;
-    const usable = decisionEnabled;
-    if (!usable || !active || query.length < 3 || results.length < 2) {
-      searchDecisionScores = {};
-      return;
-    }
-    const seen = new Set<string>();
-    const candidates = results
-      .filter((item) => {
-        if (!item.symbol_id || seen.has(item.symbol_id)) return false;
-        seen.add(item.symbol_id);
-        return true;
-      })
-      .slice(0, 32)
-      .map((item) => ({ id: item.symbol_id, label: item.meaning || item.label }));
-    if (candidates.length < 2) return;
-    const signature = `${query}:${candidates.map((item) => item.id).sort().join(",")}`;
-    if (signature === searchDecisionSignature) return;
-    searchDecisionSignature = signature;
-    const seq = ++searchDecisionSeq;
-    if (searchDecisionTimer) window.clearTimeout(searchDecisionTimer);
-    searchDecisionTimer = window.setTimeout(() => {
-      void (async () => {
-        const response = await classify({
-          task: "semantic_search_ranking",
-          input: { text: query },
-          candidates,
-          context: { cancel_key: `search:${query}` },
-          options: { mode: "suggest", multi_label: false, priority: "medium" },
-        });
-        if (seq !== searchDecisionSeq) return;
-        if (!response || response.status !== "completed") return;
-        if (!isNeuralMethod(response.metadata.method)) return;
-        searchDecisionScores = rankMap(response);
-      })();
-    }, 450);
   });
 
   // Categoria semantica della parola selezionata: informativa, non applicativa.
@@ -770,20 +668,21 @@
   const safeAlternatives = $derived(
     (selected?.token.alternatives ?? []).filter(
       (item) =>
-        settings.show_explicit_symbols ||
-        !isExplicitContent(item.label, item.meaning, item.symbol_id)
+        (settings.global_symbols || item.pack_id !== "globalsymbols") &&
+        (settings.show_explicit_symbols || !isExplicitContent(item.label, item.meaning, item.symbol_id))
     )
   );
   const safeSearchResults = $derived(
     searchResults.filter(
       (item) =>
-        settings.show_explicit_symbols ||
-        !isExplicitContent(item.label, item.meaning, item.symbol_id)
+        (settings.global_symbols || item.pack_id !== "globalsymbols") &&
+        (settings.show_explicit_symbols || !isExplicitContent(item.label, item.meaning, item.symbol_id))
     )
   );
   const safeOnlineResults = $derived(
     onlineResults.filter(
-      (item) => settings.show_explicit_symbols || !isExplicitContent(item.title, item.source)
+      (item) => (settings.global_symbols || item.provider !== "global-symbols") &&
+        (settings.show_explicit_symbols || (!item.explicit && !isExplicitContent(item.title, item.source)))
     )
   );
   const hiddenExplicitCount = $derived(
@@ -833,15 +732,15 @@
   const safeEnglishItems = $derived(
     englishItems.filter(
       (item) =>
-        settings.show_explicit_symbols ||
-        !isExplicitContent(item.label, item.meaning, item.symbol_id)
+        settings.global_symbols &&
+        (settings.show_explicit_symbols || !isExplicitContent(item.label, item.meaning, item.symbol_id))
     )
   );
   const safeRemoteItems = $derived(
     remoteItems.filter(
       (item) =>
-        settings.show_explicit_symbols ||
-        !isExplicitContent(item.label, item.meaning, item.symbol_id)
+        settings.global_symbols &&
+        (settings.show_explicit_symbols || !isExplicitContent(item.label, item.meaning, item.symbol_id))
     )
   );
   // Il pittogramma già attribuito alla parola deve comparire sempre nel
@@ -967,9 +866,7 @@
   async function loadEnglishAlternatives(word: string) {
     const clean = word.trim();
     if (!clean || !isTauri()) return;
-    // Global Symbols è l'unica fonte delle alternative inglesi ed è spento
-    // finché l'utente non lo abilita con i contenuti espliciti: non si avvia
-    // una richiesta che il motore rifiuterebbe.
+    // Global Symbols è l'unica fonte delle alternative inglesi.
     if (!settings.global_symbols) {
       englishTerm = "";
       englishItems = [];
@@ -1249,10 +1146,15 @@
       onToast("Seleziona l'unità a cui applicare il pittogramma.", "warn");
       return;
     }
+    const target = `${selected.pid}:${selected.token.unit_key ?? selected.token.index}:${selected.token.surface}`;
+    const originalSymbol = selected.token.symbol_id;
+    const originalLock = selected.token.locked;
     onlineBusy = true;
     try {
       const lemma = selected.token.lemma ?? selected.token.surface;
       const alternative = await api.saveOnlinePictogram(result, lemma, "Online");
+      if (!selected || target !== `${selected.pid}:${selected.token.unit_key ?? selected.token.index}:${selected.token.surface}`) return;
+      if (selected.token.symbol_id !== originalSymbol || selected.token.locked !== originalLock) return;
       onApplyAlternative(alternative);
       await onRefreshCollections();
       onToast("Pittogramma salvato nella collezione Online e applicato.", "info");
@@ -1509,18 +1411,6 @@
   async function runSearch(silent = false) {
     const request = ++searchSeq;
     const raw = searchQuery.trim();
-    if (
-      raw &&
-      !collectionFilter &&
-      selected &&
-      normalizeText(raw) ===
-        normalizeText(selected.token.lemma ?? selected.token.surface)
-    ) {
-      // Le alternative di questa parola sono già automatiche: il campo in
-      // basso serve solo per una parola diversa.
-      clearSearch();
-      return;
-    }
     if (!raw && !collectionFilter) {
       searchResults = [];
       affinity = null;
@@ -1533,6 +1423,7 @@
       return;
     }
     searchBusy = true;
+    manualOnline = [];
     const query = await queryForSearch();
     if (request !== searchSeq) return;
     if (query === null) {
@@ -1541,49 +1432,25 @@
       return;
     }
     try {
-      const page = await api.searchSymbols(
-        query,
-        60,
-        0,
-        settings.pack_id,
-        settings.commercial_only,
-        collectionFilter
-      );
-      let items = [...page.items];
-      // La ricerca manuale è anch'essa online: i risultati ARASAAC/Global
-      // Symbols vengono importati come copie locali e compaiono nello stesso
-      // elenco, senza un pulsante separato. Wikimedia è disattivato a monte.
-      if (!collectionFilter) {
-        try {
-          const response = await api.searchOnlinePictograms([query], false);
-          const online = response.results
-            .filter((result) => result.kind === "pittogramma")
-            .slice(0, 6);
-          for (const result of online) {
-            try {
-              const alternative = await api.saveOnlinePictogram(result, query, "Ricerca");
-              if (!items.some((item) => item.symbol_id === alternative.symbol_id)) {
-                items.push(alternative);
-              }
-            } catch {
-              /* un provider non raggiungibile non blocca gli altri risultati */
-            }
-          }
-        } catch {
-          /* offline: restano i risultati locali */
-        }
-      }
+      const { local, remote } = await searchPanelPictograms(query, settings, collectionFilter, (items) => {
+        if (request !== searchSeq) return;
+        searchResults = items;
+        searchActive = true;
+      });
       if (request !== searchSeq) return;
       const seen = new Set<string>();
-      searchResults = items.filter((item) => {
+      searchResults = local.filter((item) => {
         const key = item.symbol_id;
         if (seen.has(key)) return false;
         seen.add(key);
         return true;
       });
+      manualOnline = remote;
+      void rankPanelPictograms(query, searchResults, settings.neural_context, "editor-panel-search")
+        .then((items) => { if (request === searchSeq) searchResults = items; });
       searchActive = true;
       showOtherResults = false;
-      if (!silent && searchResults.length === 0) onToast("Nessun simbolo trovato per questa ricerca.", "warn");
+      if (!silent && searchResults.length === 0 && !remote.length) onToast("Nessun simbolo trovato per questa ricerca.", "warn");
     } catch (error) {
       onToast(error instanceof Error ? error.message : String(error), "error");
     } finally {
@@ -1595,6 +1462,7 @@
     // Invalida anche una ricerca ancora in volo: senza questo, la risposta
     // precedente riapriva la modalità risultati su una parola nuova.
     searchSeq += 1;
+    manualOnline = [];
     searchActive = false;
     searchQuery = "";
     searchResults = [];
@@ -1790,9 +1658,6 @@
     {#if alternative.neural}
       <span class="symbol-tile__mark" title="Sinonimo o concetto affine suggerito dal modello locale">affine</span>
     {/if}
-    {#if decisionSuggested === alternative.symbol_id && selected?.token.symbol_id !== alternative.symbol_id}
-      <span class="symbol-tile__mark" title="Suggerimento del motore semantico Horizon">suggerito</span>
-    {/if}
   </button>
 {/snippet}
 
@@ -1889,6 +1754,15 @@
     <div class="sidepanel__body">
       {#if tab === "simbolo"}
         <div class="symbol-tab">
+          {#if isTauri()}
+            <GlobalSymbolsChoice
+              enabled={settings.global_symbols}
+              onChange={(global_symbols) => {
+                onUpdateSettings({ global_symbols });
+                manualOnline = [];
+              }}
+            />
+          {/if}
           {#if selected}
             <div class="symbol-head">
               <div class="symbol-head__word">
@@ -2008,9 +1882,9 @@
                   <option value="global">Sempre, tutti i documenti</option>
                 </select>
               </div>
-              {#if searchBusy}
+              {#if searchBusy && searchDisplay.length === 0}
                 <p class="symbol-empty">Cerco…</p>
-              {:else if searchDisplay.length === 0}
+              {:else if searchDisplay.length === 0 && manualOnline.length === 0}
                 <p class="symbol-empty">Nessun risultato. Prova un'altra parola.</p>
               {:else}
                 <div class="symbol-grid symbol-grid--dense">
@@ -2018,14 +1892,16 @@
                     {@render alternativeTile(alternative)}
                   {/each}
                 </div>
+                <OnlinePictogramChoices
+                  items={manualOnline.filter((item) =>
+                    (settings.global_symbols || item.provider !== "global-symbols") &&
+                    (settings.show_explicit_symbols || (!item.explicit && !isExplicitContent(item.title, item.source)))
+                  )}
+                  disabled={onlineBusy}
+                  onChoose={(result) => void useOnline(result)}
+                />
               {/if}
             {:else if displayAlternatives.length > 0}
-              {#if decisionSuggested && selected?.token.symbol_id && decisionSuggested !== selected.token.symbol_id && !selected.token.locked}
-                <p class="hint symbol-decision-hint" title={`Metodo: ${decisionMethod}`}>
-                  Suggerimento semantico: «{decisionSuggestedLabel ?? decisionSuggested}» sembra
-                  più coerente. Il pittogramma attuale non viene modificato.
-                </p>
-              {/if}
               <div class="symbol-grid symbol-grid--dense">
                 {#each displayAlternatives as alternative (alternative.symbol_id)}
                   {@render alternativeTile(alternative)}
@@ -2930,29 +2806,6 @@
                 onUpdateSettings({ show_explicit_symbols: (event.currentTarget as HTMLInputElement).checked })}
             />
           </div>
-          {#if isTauri()}
-            <div class="settings-row">
-              <label for="global-symbols-toggle">Global Symbols (repertorio inglese online)</label>
-              <input
-                id="global-symbols-toggle"
-                type="checkbox"
-                checked={settings.global_symbols}
-                disabled={!settings.show_explicit_symbols}
-                onchange={(event) =>
-                  onUpdateSettings({ global_symbols: (event.currentTarget as HTMLInputElement).checked })}
-              />
-            </div>
-            <p class="hint">
-              Disattivato per impostazione predefinita: si attiva solo insieme ai contenuti
-              espliciti e si disattiva con essi. Global Symbols non è filtrato per l'infanzia.
-            </p>
-            {#if settings.show_explicit_symbols}
-              <p class="hint" role="status">
-                <strong>Attenzione:</strong> contenuti espliciti attivi. Disattivali qui quando non
-                servono.
-              </p>
-            {/if}
-          {/if}
         </section>
 
         <section class="panel-section">

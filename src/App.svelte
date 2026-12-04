@@ -38,6 +38,7 @@
   import { recordRecent } from "./lib/recent";
   import { freeBoardFromLayout, freeBoardSpec } from "./lib/freeboard";
   import { api, isTauri } from "./lib/api";
+  import { predictionModifiers } from "./lib/editor/prediction";
   import { classify, decisionUsable } from "./lib/decision/client";
   import { charLength, isNeuralMethod } from "./lib/decision/ranking";
   import { isExplicitContent } from "./lib/content-filter";
@@ -668,7 +669,10 @@
     autoEnabled: settings.auto_caa,
     neural: neuralReady,
     horizon: settings.neural_context,
+    predictiveSuggestions: settings.predictive_suggestions,
+    predictionModifier: settings.prediction_modifier,
     onlineAutoInsert: settings.online_auto_insert && settings.online_search !== "off",
+    globalSymbols: settings.global_symbols,
     symbolizeArticles: settings.symbolize_articles,
     symbolizePrepositions: settings.symbolize_prepositions,
     symbolizeConjunctions: settings.symbolize_conjunctions,
@@ -937,11 +941,6 @@
         ? { ...patch, explicit_symbols_user_choice: true }
         : patch;
     const merged = { ...settings, ...next };
-    // Global Symbols è un repertorio esterno non filtrato per l'infanzia: non
-    // può restare attivo quando l'utente disattiva i contenuti espliciti. La
-    // regola vale in un solo punto (qui), così nessun percorso dell'interfaccia
-    // può lasciare le due opzioni in uno stato incoerente.
-    if (!merged.show_explicit_symbols) merged.global_symbols = false;
     settings = merged;
     if (patch.speech_enabled !== undefined && native) {
       void api.setSetting("speech.enabled", String(patch.speech_enabled));
@@ -960,9 +959,11 @@
     if (!merged.explicit_symbols_user_choice) {
       merged.show_explicit_symbols = false;
     }
-    // Global Symbols è attivo solo se l'utente ha scelto entrambe le opzioni;
-    // un valore mancante (installazioni precedenti) vale disattivato.
-    merged.global_symbols = merged.global_symbols === true && merged.show_explicit_symbols;
+    merged.global_symbols = merged.global_symbols === true;
+    merged.predictive_suggestions = merged.predictive_suggestions !== false;
+    if (!predictionModifiers.some(({ id }) => id === merged.prediction_modifier)) {
+      merged.prediction_modifier = defaultSettings.prediction_modifier;
+    }
     // La modalità del testo libero è una sola: i simboli stanno sopra le
     // parole. I componenti della libreria possono avere un proprio layout,
     // ma l'impostazione globale non offre più varianti.
@@ -5119,6 +5120,8 @@
   <UserEditor
     profile={activeProfile}
     {settings}
+    {neuralConfigured}
+    onUpdateSettings={patchSettings}
     onBack={() => (userEditorOpen = false)}
     onSpeak={(text) => void speak(text)}
     onToast={toast}
@@ -5399,7 +5402,10 @@
           autoEnabled={settings.auto_caa}
           neural={neuralReady}
           horizon={settings.neural_context}
+          predictiveSuggestions={settings.predictive_suggestions}
+          predictionModifier={settings.prediction_modifier}
           onlineAutoInsert={settings.online_auto_insert && settings.online_search !== "off"}
+          globalSymbols={settings.global_symbols}
           symbolizeArticles={settings.symbolize_articles}
           symbolizePrepositions={settings.symbolize_prepositions}
           symbolizeConjunctions={settings.symbolize_conjunctions}
@@ -5914,7 +5920,6 @@
   <PackageManager
     requested={requestedPackages}
     {aiStatus}
-    globalSymbolsEnabled={settings.global_symbols}
     onStatusChange={refreshAiStatus}
     onToast={toast}
     onChanged={() => {

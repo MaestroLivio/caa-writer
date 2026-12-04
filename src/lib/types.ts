@@ -866,6 +866,8 @@ export interface DocumentSettings {
   auto_caa: boolean;
   /// Reranking contestuale con il modello locale, se configurato.
   neural_context: boolean;
+  predictive_suggestions: boolean;
+  prediction_modifier: import("./editor/prediction").PredictionModifier;
   /// Visualizzazione in maiuscolo: cambia solo il testo mostrato, non quello
   /// analizzato dal motore né i pittogrammi associati.
   uppercase: boolean;
@@ -877,11 +879,7 @@ export interface DocumentSettings {
   /// Vero solo dopo una scelta esplicita dell'utente. Serve a migrare i
   /// documenti precedenti al nuovo default «contenuti espliciti nascosti».
   explicit_symbols_user_choice: boolean;
-  /// Fonte Global Symbols (repertorio inglese online). Disattivata per
-  /// impostazione predefinita: si può attivare solo insieme a
-  /// `show_explicit_symbols`, perché quel repertorio non è filtrato per
-  /// contenuti adatti ai bambini. Disattivando i contenuti espliciti, questa
-  /// opzione si disattiva con essi.
+  /// Fonte online opzionale, indipendente dal filtro dei contenuti espliciti.
   global_symbols: boolean;
   /// Simbolizzazione delle singole categorie grammaticali.
   symbolize_articles: boolean;
@@ -938,6 +936,8 @@ export const defaultSettings: DocumentSettings = {
   show_explicit_symbols: false,
   explicit_symbols_user_choice: false,
   global_symbols: false,
+  predictive_suggestions: true,
+  prediction_modifier: "ctrl",
   symbolize_articles: false,
   symbolize_prepositions: false,
   symbolize_conjunctions: false,
@@ -1552,6 +1552,7 @@ export interface CollectionInfo {
 }
 
 export interface OnlineResult {
+  explicit?: boolean;
   provider: string;
   id: string;
   title: string;

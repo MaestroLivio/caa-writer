@@ -2,10 +2,14 @@
   import { onDestroy, onMount } from "svelte";
   import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
   import CaaEditor from "../editor/CaaEditor.svelte";
+  import GlobalSymbolsChoice from "./GlobalSymbolsChoice.svelte";
+  import OnlinePictogramChoices from "./OnlinePictogramChoices.svelte";
   import { api, isTauri } from "../api";
+  import { preparePanelPictogram, rankPanelPictograms, searchPanelPictograms } from "../pictogram-search";
+  import { isExplicitContent } from "../content-filter";
   import { recordRecent } from "../recent";
   import { canChooseAlternatives, symbolChoices } from "../user-symbols";
-  import type { Alternative, CaaToken, DocumentSettings, Profile } from "../types";
+  import type { Alternative, CaaToken, DocumentSettings, OnlineResult, Profile } from "../types";
   import { defaultSettings, noModifiers } from "../types";
 
   interface Props {
@@ -13,12 +17,14 @@
     /// Impostazioni CAA del Creator: la modalità Utente usa le stesse regole
     /// di simbolizzazione del testo libero, non una configurazione parallela.
     settings?: DocumentSettings;
+    neuralConfigured: boolean;
+    onUpdateSettings: (patch: Partial<DocumentSettings>) => void;
     onBack: () => void;
     onSpeak: (text: string) => void;
     onToast: (message: string, kind?: "info" | "warn" | "error") => void;
   }
 
-  let { profile, settings = defaultSettings, onBack, onSpeak, onToast }: Props = $props();
+  let { profile, settings = defaultSettings, neuralConfigured, onUpdateSettings, onBack, onSpeak, onToast }: Props = $props();
 
   const level = Math.max(1, Math.min(3, Number(profile.editor_level) || 1));
   const levelLabel =
@@ -59,6 +65,9 @@
   let textEditValue = $state("");
   let symbolQuery = $state("");
   let symbolResults = $state<Alternative[]>([]);
+  let onlineSymbolResults = $state<OnlineResult[]>([]);
+  let symbolSearchRevision = 0;
+  let onlineSymbolBusy = $state(false);
   let symbolBusy = $state(false);
   let symbolError = $state("");
 
@@ -234,23 +243,36 @@
   const liveToken = $derived.by((): CaaToken | null => {
     if (!selectedToken) return null;
     const tokens = tokensByParagraph.get(selectedToken.pid);
-    return tokens?.find((token) => token.index === selectedToken!.token.index) ?? selectedToken.token;
+    return tokens?.find((token) => selectedToken?.token.unit_key
+      ? token.unit_key === selectedToken.token.unit_key
+      : token.index === selectedToken?.token.index && token.surface === selectedToken.token.surface
+    ) ?? null;
   });
 
-  const tokenAlternatives = $derived.by((): Alternative[] => symbolChoices(liveToken));
+  const tokenAlternatives = $derived.by(() => symbolChoices(liveToken).filter((item) =>
+    settings.show_explicit_symbols || !isExplicitContent(item.label, item.meaning, item.symbol_id)
+  ));
 
   function selectToken(pid: string, token: CaaToken) {
     if (!canAlternatives) return;
+    if (selectedToken?.pid === pid && selectedToken.token.index === token.index &&
+      selectedToken.token.surface === token.surface) return;
+    symbolSearchRevision++;
     selectedToken = { pid, token };
     symbolQuery = token.surface;
-    symbolResults = token.alternatives ?? [];
+    symbolResults = [];
+    onlineSymbolResults = [];
+    symbolBusy = false;
     symbolError = "";
   }
 
   function closeTokenSelection() {
+    symbolSearchRevision++;
     selectedToken = null;
     tokenMenu = null;
     symbolResults = [];
+    onlineSymbolResults = [];
+    symbolBusy = false;
     symbolQuery = "";
     symbolError = "";
   }
@@ -288,21 +310,40 @@
     }
     symbolBusy = true;
     symbolError = "";
+    onlineSymbolResults = [];
+    const request = ++symbolSearchRevision;
     try {
-      const page = await api.searchSymbols(
-        query,
-        24,
-        0,
-        settings.pack_id,
-        settings.commercial_only
-      );
-      symbolResults = page.items;
-      if (page.items.length === 0) symbolError = `Nessun pittogramma per «${query}».`;
+      const { local, remote } = await searchPanelPictograms(query, settings, null, (items) => {
+        if (request === symbolSearchRevision) symbolResults = items;
+      });
+      if (request !== symbolSearchRevision) return;
+      symbolResults = local;
+      onlineSymbolResults = remote;
+      if (!local.length && !remote.length) symbolError = `Nessun pittogramma per «${query}».`;
+      void rankPanelPictograms(query, local, settings.neural_context && profile.features.includes("ai"), `user-search:${profile.id}`)
+        .then((items) => { if (request === symbolSearchRevision) symbolResults = items; });
     } catch (error) {
+      if (request !== symbolSearchRevision) return;
       symbolResults = [];
       symbolError = error instanceof Error ? error.message : String(error);
     } finally {
-      symbolBusy = false;
+      if (request === symbolSearchRevision) symbolBusy = false;
+    }
+  }
+
+  async function applyOnlinePanelSymbol(result: OnlineResult) {
+    const target = selectedToken;
+    const revision = symbolSearchRevision;
+    onlineSymbolBusy = true;
+    try {
+      const lemma = target?.token.lemma ?? target?.token.surface ?? result.title;
+      const alternative = await api.saveOnlinePictogram(result, lemma, "Online");
+      if (revision !== symbolSearchRevision || selectedToken !== target) return;
+      applyPanelSymbol(alternative);
+    } catch (error) {
+      onToast(error instanceof Error ? error.message : String(error), "error");
+    } finally {
+      onlineSymbolBusy = false;
     }
   }
 
@@ -321,10 +362,21 @@
         concept_id: alternative.concept_id,
         approximate: alternative.approximate,
       });
-    } else {
+    } else if (!target) {
       insertWord(alternative);
     }
     symbolResults = [];
+    onlineSymbolResults = [];
+  }
+
+  async function applyLocalPanelSymbol(item: Alternative) {
+    const revision = symbolSearchRevision;
+    try {
+      const alternative = await preparePanelPictogram(item);
+      if (revision === symbolSearchRevision) applyPanelSymbol(alternative);
+    } catch (error) {
+      onToast(error instanceof Error ? error.message : String(error), "error");
+    }
   }
 
   function toggleSelectedLock() {
@@ -838,8 +890,12 @@
             ? { pid: selectedToken.pid, index: selectedToken.token.index }
             : null}
           autoEnabled={settings.auto_caa}
-          neural={settings.neural_context && profile.features.includes("ai")}
+          neural={settings.neural_context && neuralConfigured && profile.features.includes("ai")}
+          horizon={settings.neural_context && profile.features.includes("ai")}
+          predictiveSuggestions={settings.predictive_suggestions}
+          predictionModifier={settings.prediction_modifier}
           onlineAutoInsert={settings.online_auto_insert && settings.online_search !== "off"}
+          globalSymbols={settings.global_symbols}
           symbolizeArticles={settings.symbolize_articles}
           symbolizePrepositions={settings.symbolize_prepositions}
           symbolizeConjunctions={settings.symbolize_conjunctions}
@@ -1044,30 +1100,37 @@
         </div>
       {/if}
 
-      <div class="user-symbols__search">
+      {#if isTauri()}
+        <GlobalSymbolsChoice enabled={settings.global_symbols} onChange={(global_symbols) => {
+          onUpdateSettings({ global_symbols });
+          onlineSymbolResults = [];
+        }} />
+      {/if}
+      <form class="user-symbols__search" onsubmit={(event) => {
+        event.preventDefault();
+        void searchPanelSymbols();
+      }}>
         <label class="user-symbols__query">
           <span class="hint">Cerca un pittogramma</span>
           <input
             bind:value={symbolQuery}
             placeholder="Es. gatto, mangiare, scuola…"
-            onkeydown={(event) => {
-              if (event.key === "Enter") {
-                event.preventDefault();
-                void searchPanelSymbols();
-              }
-            }}
+            type="search"
           />
         </label>
-        <button class="btn btn--solid" disabled={symbolBusy} onclick={() => void searchPanelSymbols()}>
+        <button type="submit" class="btn btn--solid" disabled={symbolBusy}>
           {symbolBusy ? "Cerco…" : "Cerca"}
         </button>
-      </div>
+      </form>
       {#if symbolError}<p class="warn">{symbolError}</p>{/if}
 
       {#if symbolResults.length}
         <div class="user-symbols__grid user-symbols__grid--search" aria-label="Risultati della ricerca">
-          {#each symbolResults as alternative (alternative.symbol_id)}
-            <button class="user-symbols__item" onclick={() => applyPanelSymbol(alternative)}>
+          {#each symbolResults.filter((item) =>
+            (settings.global_symbols || item.pack_id !== "globalsymbols") &&
+            (settings.show_explicit_symbols || !isExplicitContent(item.label, item.meaning, item.symbol_id))
+          ) as alternative (alternative.symbol_id)}
+            <button class="user-symbols__item" onclick={() => void applyLocalPanelSymbol(alternative)}>
               {#if alternative.image}
                 <span class="user-symbols__media"><img src={alternative.image} alt="" /></span>
               {:else if alternative.svg}
@@ -1078,6 +1141,14 @@
           {/each}
         </div>
       {/if}
+      <OnlinePictogramChoices
+        items={onlineSymbolResults.filter((item) =>
+          (settings.global_symbols || item.provider !== "global-symbols") &&
+          (settings.show_explicit_symbols || (!item.explicit && !isExplicitContent(item.title, item.source)))
+        )}
+        disabled={onlineSymbolBusy}
+        onChoose={(result) => void applyOnlinePanelSymbol(result)}
+      />
 
       <div class="user-symbols__vocabulary" aria-label="Parole frequenti">
         {#each vocabulary.slice(0, 40) as alternative (alternative.symbol_id)}

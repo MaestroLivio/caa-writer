@@ -4,7 +4,7 @@
   import type { Transaction } from "prosemirror-state";
   import { Decoration, DecorationSet, EditorView } from "prosemirror-view";
   import type { Mark, Node as PMNode } from "prosemirror-model";
-  import { history, redoDepth, undo, redo, undoDepth } from "prosemirror-history";
+  import { closeHistory, history, redoDepth, undo, redo, undoDepth } from "prosemirror-history";
   import { keymap } from "prosemirror-keymap";
   import {
     baseKeymap,
@@ -40,9 +40,11 @@
   import { get } from "svelte/store";
   import { language } from "../i18n";
   import { isExplicitContent } from "../content-filter";
-  import type { CaaMode, CaaToken, Intensity } from "../types";
-  import { classify, decisionApplies, decisionUsable, warmupDecisionModel } from "../../lib/decision/client";
-  import { charLength } from "../../lib/decision/ranking";
+  import type { Alternative, CaaMode, CaaToken, Intensity } from "../types";
+  import { classify, decisionUsable, warmupDecisionModel } from "../decision/client";
+  import { charLength, isNeuralMethod } from "../decision/ranking";
+  import { predictionModifiers, predictionShortcut, predictionWords, wordKey } from "./prediction";
+  import type { PredictionModifier } from "./prediction";
 
   const unitKey = (pid: string, index: number) => `${pid}:${index}`;
 
@@ -63,9 +65,12 @@
     /// Reranking Horizon con il modello semantico: indipendente dal modello GGUF
     /// facoltativo, resta attivo anche quando quello non è installato.
     horizon?: boolean;
+    predictiveSuggestions?: boolean;
+    predictionModifier?: PredictionModifier;
     /// Inserisce automaticamente i pittogrammi ARASAAC per le parole fuori
     /// lessico, dopo l'analisi e senza bloccare la digitazione.
     onlineAutoInsert?: boolean;
+    globalSymbols?: boolean;
     /// Simbolizzazione delle parole grammaticali, per categoria.
     symbolizeArticles: boolean;
     symbolizePrepositions: boolean;
@@ -119,7 +124,10 @@
     autoEnabled,
     neural,
     horizon = true,
+    predictiveSuggestions = true,
+    predictionModifier = "ctrl",
     onlineAutoInsert = false,
+    globalSymbols = false,
     symbolizeArticles,
     symbolizePrepositions,
     symbolizeConjunctions,
@@ -139,6 +147,17 @@
 
   let host: HTMLDivElement;
   let view: EditorView | null = null;
+  let editorFrame: HTMLDivElement;
+  let predictionBar: HTMLDivElement | undefined = $state();
+  let predictions = $state<{ word: string; symbol?: Alternative }[]>([]);
+  let predictionPosition = $state({ x: 0, y: 0 });
+  let predictionTimer: ReturnType<typeof setTimeout> | null = null;
+  let predictionSeq = 0;
+  let predictionInteraction = false;
+  let predictionTarget: ReturnType<typeof completionTarget> = null;
+  let acceptedPrediction: { doc: PMNode; pid: string; start: number; word: string; symbol: Alternative } | null = null;
+  const shortcutLabel = $derived(predictionModifiers.find((value) => value.id === predictionModifier)?.label ?? "Ctrl");
+  const predictionKey = `prediction:${Math.random().toString(36).slice(2)}`;
 
   const tokensByPid = new Map<string, CaaToken[]>();
   const analyzedSignature = new Map<string, string>();
@@ -622,8 +641,35 @@
   const selectionSyncPlugin = new Plugin({
     props: {
       handleDOMEvents: {
-        keydown: () => {
+        keydown: (_current, event) => {
           lastKeyAt = performance.now();
+          if (predictions.length && event.key === "Escape") {
+            clearPredictions();
+            event.preventDefault();
+            return true;
+          }
+          const index = predictionShortcut(event, predictionModifier);
+          if (index >= 0 && acceptPrediction(index)) {
+            event.preventDefault();
+            return true;
+          }
+          if (predictions.length && event.key === "Tab" && !event.shiftKey && predictionBar) {
+            predictionBar.querySelector("button")?.focus();
+            event.preventDefault();
+            return true;
+          }
+          return false;
+        },
+        compositionstart: () => {
+          clearPredictions();
+          return false;
+        },
+        focus: () => {
+          schedulePredictions();
+          return false;
+        },
+        blur: (_current, event) => {
+          if (!predictionBar?.contains(event.relatedTarget as Node | null)) clearPredictions();
           return false;
         },
         mouseup: (current) => {
@@ -656,6 +702,123 @@
       },
     },
   });
+
+  function completionTarget() {
+    if (!view || view.composing) return null;
+    const selection = view.state.selection;
+    if (!(selection instanceof TextSelection) || !selection.empty) return null;
+    const head = selection.$head;
+    if (!head.parent.isTextblock) return null;
+    const before = head.parent.textBetween(0, head.parentOffset, "\n", "\ufffc");
+    const after = head.parent.textBetween(head.parentOffset, head.parent.content.size, "\n", "\ufffc");
+    const prefix = before.match(/[\p{L}\p{M}]+(?:['’\-][\p{L}\p{M}]+)*$/u)?.[0] ?? "";
+    if (prefix.length < 2) return null;
+    const suffix = after.match(/^(?:['’\-]?[\p{L}\p{M}]+)*/u)?.[0] ?? "";
+    return {
+      doc: view.state.doc,
+      from: head.pos - prefix.length,
+      to: head.pos + suffix.length,
+      head: head.pos,
+      prefix,
+      fullWord: prefix + suffix,
+      pid: String(head.parent.attrs.pid ?? ""),
+      offset: head.parentOffset - prefix.length,
+      context: before.slice(0, -prefix.length).split(/[.!?\n]/).pop()?.trim().slice(-240) ?? "",
+    };
+  }
+
+  function clearPredictions() {
+    if (predictionTimer) clearTimeout(predictionTimer);
+    predictionTimer = null;
+    predictionSeq++;
+    predictionTarget = null;
+    predictionInteraction = false;
+    predictions = [];
+  }
+
+  function schedulePredictions() {
+    clearPredictions();
+    if (!predictiveSuggestions || !view?.hasFocus()) return;
+    const target = completionTarget();
+    if (!target) return;
+    predictionTarget = target;
+    const request = predictionSeq;
+    predictionTimer = setTimeout(() => void loadPredictions(target, request), 120);
+  }
+
+  async function loadPredictions(target: NonNullable<typeof predictionTarget>, request: number) {
+    if (!view || request !== predictionSeq) return;
+    const show = (items: typeof predictions) => {
+      if (!view || request !== predictionSeq || !view.hasFocus() || predictionInteraction) return;
+      const caret = view.coordsAtPos(target.head);
+      const frame = editorFrame.getBoundingClientRect();
+      const scale = frame.width / (editorFrame.offsetWidth || 1) || 1;
+      predictionPosition = {
+        x: Math.max(0, Math.min((caret.left - frame.left) / scale, editorFrame.offsetWidth - 310)),
+        y: (caret.top - frame.top) / scale,
+      };
+      predictions = items.slice(0, 3);
+    };
+    const localWords = view.state.doc.textBetween(Math.max(0, target.from - 2048), target.from, " ");
+    const candidatesFor = (symbols: Alternative[]) =>
+      predictionWords(target.prefix, localWords, symbols.map(({ label }) => label))
+        .filter((word) => word !== wordKey(target.fullWord))
+        .filter((word) => showExplicitSymbols || !isExplicitContent(word))
+        .map((word) => ({ word, symbol: symbols.find((symbol) => wordKey(symbol.label) === word) }));
+    show(candidatesFor([]));
+    if (!isTauri()) return;
+    let symbols: Alternative[] = [];
+    try {
+      const page = await api.searchSymbols(target.prefix, 32, 0, packId, commercialOnly);
+      symbols = page.items.filter((item) => showExplicitSymbols || !isExplicitContent(item.label, item.meaning));
+    } catch {
+      // I completamenti del lessico funzionano anche senza un indice locale.
+    }
+    if (request !== predictionSeq) return;
+    const candidates = candidatesFor(symbols);
+    show(candidates);
+    if (!target.context || !horizon || candidates.length < 2 || !(await decisionUsable()) || request !== predictionSeq) return;
+    const response = await classify({
+      task: "semantic_search_ranking",
+      input: { text: `${target.context} ${target.prefix}…` },
+      candidates: candidates.map(({ word }) => ({
+        id: word, label: word,
+        hypothesis: `Il testo continua in modo naturale così: «${target.context} ${word}».`,
+      })),
+      context: { cancel_key: predictionKey },
+      options: { mode: "suggest", multi_label: false, priority: "low", timeout_ms: 3500 },
+    });
+    if (!response || !isNeuralMethod(response.metadata.method)) return;
+    const [best, second] = response.ranked_candidates;
+    // Il completamento resta un invito da confermare: il margine serve solo
+    // a non far oscillare l'ordine locale quando i punteggi sono quasi pari.
+    if (!best || !second || best.score - second.score < 0.015) return;
+    const ranked = response.ranked_candidates.flatMap(({ id }) =>
+      candidates.filter(({ word }) => word === id)
+    );
+    if (ranked.length) show(ranked);
+  }
+
+  function acceptPrediction(index: number): boolean {
+    const target = predictionTarget;
+    const item = predictions[index];
+    if (!item || !target || !view || view.composing || view.state.doc !== target.doc ||
+      !view.state.selection.empty || view.state.selection.head !== target.head) return false;
+    const prefix = target.prefix;
+    const word = prefix === prefix.toLocaleUpperCase("it")
+      ? item.word.toLocaleUpperCase("it")
+      : prefix[0] === prefix[0].toLocaleUpperCase("it")
+        ? item.word[0].toLocaleUpperCase("it") + item.word.slice(1)
+        : item.word;
+    const tr = closeHistory(view.state.tr.insertText(word, target.from, target.to)).scrollIntoView();
+    acceptedPrediction = autoEnabled && item.symbol
+      ? { doc: tr.doc, pid: target.pid, start: target.offset, word, symbol: $state.snapshot(item.symbol) }
+      : null;
+    clearPredictions();
+    view.dispatch(tr);
+    view.focus();
+    return true;
+  }
 
   function ensurePids(state: EditorState): EditorState {
     const targets: { pos: number; attrs: Record<string, unknown> }[] = [];
@@ -938,6 +1101,21 @@
           if (!current || signatureFor(current) !== signature) continue;
           analyzedSignature.set(paragraph.pid, signature);
           tokensByPid.set(paragraph.pid, mergeWebOverrides(paragraph.pid, result.tokens));
+          const accepted = acceptedPrediction;
+          if (accepted && accepted.pid === paragraph.pid) {
+            acceptedPrediction = null;
+            const token = result.tokens.find((item) =>
+              item.start === accepted.start && item.surface === accepted.word
+            );
+            if (view?.state.doc === accepted.doc && token) {
+              const { symbol } = accepted;
+              if (!token.alternatives.some((item) => item.symbol_id === symbol.symbol_id)) {
+                token.alternatives.push(symbol);
+              }
+              applyAutomaticSymbols([{ pid: paragraph.pid, index: token.index, alternative: symbol }], false);
+            }
+          }
+          assignMissingCandidates(paragraph.pid);
           refreshDecorations();
         } catch (error) {
           if (run !== analyzeSeq) return;
@@ -948,6 +1126,7 @@
       }
       if (run !== analyzeSeq) return;
       onAnalyzed(new Map(tokensByPid));
+      if (view?.hasFocus()) selectionFromView(view);
       refreshDecorations();
       scheduleRefine();
       scheduleHorizonRerank();
@@ -1035,7 +1214,14 @@
           const current = collectParagraphs().find((item) => item.pid === paragraph.pid);
           if (!current || signatureFor(current) !== signature) continue;
           refinedSignature.set(paragraph.pid, signature);
-          tokensByPid.set(paragraph.pid, result.tokens);
+          tokensByPid.set(paragraph.pid, result.tokens.map((token) => {
+            const live = tokensByPid.get(paragraph.pid)?.find((item) =>
+              token.unit_key ? item.unit_key === token.unit_key :
+                item.index === token.index && item.surface === token.surface
+            );
+            return live?.locked || live?.strategy === "manual" ? live : token;
+          }));
+          assignMissingCandidates(paragraph.pid);
           refreshDecorations();
           onAnalyzed(new Map(tokensByPid));
           scheduleHorizonRerank();
@@ -1069,7 +1255,7 @@
   //   frase devono essere ancora quelli della richiesta, altrimenti la
   //   risposta è obsoleta e viene scartata.
   function scheduleHorizonRerank(delay = 1200) {
-    if (!horizon || !isTauri()) return;
+    if (!autoEnabled || !horizon || !isTauri()) return;
     if (horizonTimer) clearTimeout(horizonTimer);
     horizonTimer = setTimeout(() => void runHorizonRerank(), delay);
   }
@@ -1077,16 +1263,27 @@
   function horizonCandidates(token: CaaToken): { id: string; label: string }[] {
     const seen = new Set<string>();
     const candidates: { id: string; label: string }[] = [];
-    const add = (id: string | null, label: string | null) => {
-      if (!id || seen.has(id)) return;
+    const add = (id: string | null, label: string | null, meaning?: string | null) => {
+      if (!id || seen.has(id) || (!showExplicitSymbols && isExplicitContent(id, label, meaning))) return;
       seen.add(id);
-      candidates.push({ id, label: (label || id).trim() || id });
+      candidates.push({ id, label: (meaning || label || id).trim() || id });
     };
-    add(token.symbol_id, token.meaning ?? token.symbol_label ?? token.surface);
     for (const alternative of token.alternatives) {
-      add(alternative.symbol_id, alternative.meaning || alternative.label);
+      add(alternative.symbol_id, alternative.label, alternative.meaning);
     }
-    return candidates;
+    add(token.symbol_id, token.symbol_label ?? token.surface, token.meaning);
+    return candidates.sort((a, b) => a.id.localeCompare(b.id));
+  }
+
+  function assignMissingCandidates(pid: string) {
+    const entries = (tokensByPid.get(pid) ?? []).flatMap((token) => {
+      if (token.symbol_id || token.composition.length || token.is_punct || token.is_function) return [];
+      const alternative = token.alternatives.find((item) =>
+        showExplicitSymbols || !isExplicitContent(item.label, item.meaning, item.symbol_id)
+      );
+      return alternative ? [{ pid, index: token.index, alternative }] : [];
+    });
+    applyAutomaticSymbols(entries, false);
   }
 
   function horizonSentence(tokens: CaaToken[], sentenceIndex: number): string {
@@ -1099,22 +1296,29 @@
 
   async function runHorizonRerank() {
     horizonTimer = null;
-    if (horizonRunning || !horizon || !isTauri()) return;
-    const usable = await decisionUsable();
-    if (!usable) return;
+    if (horizonRunning || !autoEnabled || !horizon || !isTauri()) return;
     horizonRunning = true;
     let processed = 0;
+    const key = documentKey;
+    const run = analyzeSeq;
     try {
-      outer: for (const [pid, tokens] of tokensByPid) {
+      if (!(await decisionUsable()) || key !== documentKey) return;
+      const active = activeParagraphPid();
+      const byPid = new Map(collectParagraphs().map((paragraph) => [paragraph.pid, paragraph]));
+      const paragraphs = [...tokensByPid].sort(([a], [b]) => Number(b === active) - Number(a === active));
+      outer: for (const [pid, tokens] of paragraphs) {
+        const paragraph = byPid.get(pid);
+        if (!paragraph || analyzedSignature.get(pid) !== signatureFor(paragraph)) continue;
+        const paragraphSignature = signatureFor(paragraph);
         for (const token of tokens) {
+          if (key !== documentKey || run !== analyzeSeq || !autoEnabled || !horizon) break outer;
           if (processed >= 6) break outer;
-          if (token.locked || token.hidden || token.is_punct || !token.symbol_id) continue;
-          if (token.alternatives.length < 1) continue;
+          if (token.locked || token.strategy === "manual" || token.hidden || token.is_punct || token.is_function) continue;
           const unit = token.unit_key || `${pid}:${token.index}`;
           const candidates = horizonCandidates(token);
           if (candidates.length < 2) continue;
           const sentence = horizonSentence(tokens, token.sentence_index) || token.surface;
-          const signature = `${sentence}\u0000${candidates.map((entry) => entry.id).join(",")}`;
+          const signature = `${sentence}\u0000${JSON.stringify(candidates)}`;
           if (horizonSignatures.get(unit) === signature) continue;
           // Segnata subito: un contesto identico non si richiede due volte,
           // nemmeno se la risposta arriva vuota o in errore.
@@ -1137,14 +1341,17 @@
               document_revision: token.sentence_index,
             },
             options: {
-              mode: "automatic",
+              mode: "suggest",
               multi_label: false,
               priority: "medium",
               timeout_ms: 8000,
             },
           });
-          if (!decisionApplies(response)) continue;
-          const selected = response!.selected_candidate_id!;
+          const selected = response?.selected_candidate_id;
+          if (!selected || !isNeuralMethod(response.metadata.method) ||
+            key !== documentKey || run !== analyzeSeq || !autoEnabled || !horizon) continue;
+          const latestParagraph = collectParagraphs().find((item) => item.pid === pid);
+          if (!latestParagraph || signatureFor(latestParagraph) !== paragraphSignature) continue;
           // Rilettura dello stato vivo: una risposta tardiva non deve
           // sovrascrivere una scelta manuale o un'altra analisi.
           const currentTokens = tokensByPid.get(pid);
@@ -1157,11 +1364,13 @@
             current.surface !== token.surface ||
             current.hidden ||
             current.locked ||
+            current.strategy === "manual" ||
             current.symbol_id === selected
           ) {
             continue;
           }
           if (horizonSentence(currentTokens, current.sentence_index) !== sentence) continue;
+          if (JSON.stringify(horizonCandidates(current)) !== JSON.stringify(candidates)) continue;
           const alternative = current.alternatives.find(
             (item) => item.symbol_id === selected
           );
@@ -1171,8 +1380,8 @@
       }
     } finally {
       horizonRunning = false;
+      if (processed >= 6 || (view && (key !== documentKey || run !== analyzeSeq))) scheduleHorizonRerank(500);
     }
-    if (processed >= 6) scheduleHorizonRerank(500);
   }
 
   /// Invio: nuova voce negli elenchi, nuovo paragrafo altrove. Non invia
@@ -1238,6 +1447,7 @@
           onDocChanged?.();
           schedule();
         }
+        if (transaction.docChanged || transaction.selectionSet) schedulePredictions();
         reportFormatting();
         const elapsed = performance.now() - updateStarted;
         updateSamples.push(elapsed);
@@ -1282,12 +1492,25 @@
     // scartato. La funzione è condivisa e silenziosa.
     if (horizon && isTauri()) void warmupDecisionModel();
     return () => {
+      clearPredictions();
+      if (horizonTimer) clearTimeout(horizonTimer);
+      analyzeSeq++;
       cancelAnimationFrame(frameHandle);
       if (decorationFrame !== null) cancelAnimationFrame(decorationFrame);
       decorationFrame = null;
       view?.destroy();
       view = null;
     };
+  });
+
+  $effect(() => {
+    if (!predictiveSuggestions) clearPredictions();
+  });
+
+  $effect(() => {
+    void globalSymbols;
+    void showExplicitSymbols;
+    onlineAttempted.clear();
   });
 
   // Cambio di modalità/intensità/preferenze: rivaluta i paragrafi.
@@ -1297,6 +1520,7 @@
     void commercialOnly;
     void packId;
     void documentKey;
+    void showExplicitSymbols;
     if (!view) return;
     analyzedSignature.clear();
     refinedSignature.clear();
@@ -1332,6 +1556,10 @@
 
   export function setDocJson(json: unknown, plain?: string) {
     if (!view) return;
+    clearPredictions();
+    acceptedPrediction = null;
+    horizonSignatures.clear();
+    analyzeSeq++;
     let doc = null;
     try {
       doc = json ? schema.nodeFromJSON(json) : null;
@@ -1676,22 +1904,25 @@
         symbol_id: string;
         svg: string | null;
         image?: string | null;
+        pack_id?: string | null;
         label: string;
         meaning: string;
         concept_id: string | null;
         approximate: boolean;
       };
-    }[]
+    }[],
+    notify = true
   ): number {
     let count = 0;
     for (const entry of entries) {
       const tokens = tokensByPid.get(entry.pid);
       if (!tokens) continue;
       const current = tokens.find((token) => token.index === entry.index);
-      if (!current) continue;
+      if (!current || current.locked || current.hidden || current.strategy === "manual") continue;
       const updated: CaaToken = {
         ...current,
         symbol_id: entry.alternative.symbol_id,
+        pack_id: entry.alternative.pack_id ?? current.pack_id,
         svg: entry.alternative.svg,
         image: entry.alternative.image ?? null,
         caption: current.surface,
@@ -1699,6 +1930,7 @@
         concept_id: entry.alternative.concept_id ?? current.concept_id,
         concept_label: entry.alternative.label,
         meaning: entry.alternative.meaning,
+        composition: [],
         strategy: "neural",
         approximate: true,
         locked: false,
@@ -1709,7 +1941,7 @@
       );
       count += 1;
     }
-    if (count > 0) {
+    if (count > 0 && notify) {
       refreshDecorations();
       onAnalyzed(new Map(tokensByPid));
     }
@@ -1730,6 +1962,7 @@
     const updated: CaaToken = {
       ...current,
       locked: patch.locked ?? current.locked,
+      strategy: patch.locked === false && current.strategy === "manual" ? "exact" : current.strategy,
       hidden: patch.hidden ?? current.hidden,
       modifiers: patch.modifiers ?? current.modifiers,
     };
@@ -2262,9 +2495,80 @@
   }
 </script>
 
-<div
-  class="editor"
-  bind:this={host}
-  data-mode={mode}
-  data-border={borderStyle}
-></div>
+<div class="editor-frame" bind:this={editorFrame}>
+  <div class="editor" bind:this={host} data-mode={mode} data-border={borderStyle}></div>
+  {#if predictions.length}
+    <div
+      class="prediction-bar"
+      role="group"
+      aria-label="Completamenti della parola"
+      bind:this={predictionBar}
+      style:left={`${predictionPosition.x}px`}
+      style:top={`${predictionPosition.y}px`}
+      onfocusin={() => (predictionInteraction = true)}
+      onfocusout={(event) => {
+        if (!predictionBar?.contains(event.relatedTarget as Node | null)) clearPredictions();
+      }}
+    >
+      {#each predictions as item, index (item.word)}
+        <button
+          type="button"
+          onpointerenter={() => (predictionInteraction = true)}
+          onpointerdown={(event) => event.preventDefault()}
+          onkeydown={(event) => {
+            if (event.key === "Escape") {
+              event.preventDefault();
+              view?.focus();
+              clearPredictions();
+            }
+          }}
+          onclick={() => acceptPrediction(index)}
+        >
+          {#if autoEnabled && (item.symbol?.image || item.symbol?.svg)}
+            <span class="prediction-symbol" aria-hidden="true">
+              {#if item.symbol.image}<img src={item.symbol.image} alt="" />{:else}{@html item.symbol.svg ?? ""}{/if}
+            </span>
+          {/if}
+          <strong>{item.word}</strong>
+          <kbd>{shortcutLabel}+{index + 1}</kbd>
+        </button>
+      {/each}
+    </div>
+  {/if}
+</div>
+
+<style>
+  .editor-frame { position: relative; }
+  .prediction-bar {
+    position: absolute;
+    z-index: 8;
+    display: flex;
+    flex-wrap: wrap;
+    gap: .3rem;
+    max-width: 100%;
+    transform: translateY(calc(-100% - .25rem));
+    padding: .25rem;
+    border: 1px solid var(--border, #b9c5d5);
+    border-radius: .75rem;
+    background: color-mix(in srgb, var(--surface, #fff) 92%, transparent);
+    box-shadow: 0 3px 12px #17233c20;
+  }
+  .prediction-bar button {
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
+    min-height: 44px;
+    padding: .25rem .5rem;
+    border: 1px solid transparent;
+    border-radius: .5rem;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+  }
+  .prediction-bar button:hover { border-color: currentColor; }
+  .prediction-bar button:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+  .prediction-bar kbd { font-size: .75rem; }
+  .prediction-symbol,
+  .prediction-symbol :global(img),
+  .prediction-symbol :global(svg) { width: 28px; height: 28px; object-fit: contain; }
+</style>

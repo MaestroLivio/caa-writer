@@ -69,8 +69,8 @@
         <p>
           Il programma funziona offline. Al primo avvio scarica il catalogo ARASAAC, il motore
           semantico e la voce neurale: servono tutti, quindi non sono deselezionabili e l'editor
-          si apre a installazione completata. Global Symbols non viene scaricato: è disattivato
-          per impostazione predefinita e si abilita solo insieme ai contenuti espliciti.
+          si apre a installazione completata. Global Symbols è facoltativo e funziona online:
+          puoi abilitarlo dal pannello Simbolo.
         </p>
       </div>
     </header>

@@ -216,12 +216,15 @@ fn merge_symbol_packages(packs: &[PackInfo]) -> Vec<PackageInfo> {
     let mut symbols: Vec<PackageInfo> = Vec::new();
     for (id, fallback_name, fallback_license, fallback_source, removable) in KNOWN_PACKS {
         let pack = by_id.get(id).copied();
+        if *id == "globalsymbols" && !pack.is_some_and(|pack| pack.symbol_count > 0) {
+            continue;
+        }
         let description = match *id {
             "arasaac" => {
                 "Catalogo ARASAAC per l'italiano. Le immagini si scaricano dai server ARASAAC e restano nella copia locale dell'utente."
             }
             "globalsymbols" => {
-                "Tutti i risultati Global Symbols per i lemmi del lessico, salvati localmente con autore, licenza e fonte."
+                "Copia precedente di Global Symbols. La ricerca del repertorio funziona online."
             }
             _ => "Pittogrammi vettoriali originali di CAA Writer, inclusi nell'app.",
         };
@@ -348,7 +351,7 @@ pub fn download_globalsymbols(engine: &Engine, limit: usize) -> Result<PackageRe
     let db = engine.db()?;
     if !db.global_symbols_enabled() {
         return Err(
-            "Global Symbols è disattivato: attivalo nelle impostazioni insieme a «Mostra contenuti espliciti (adulti)»."
+            "Global Symbols è disattivato: attivalo dal pannello Simbolo."
                 .to_string(),
         );
     }
@@ -973,7 +976,7 @@ mod tests {
             .expect("ARASAAC resta nel catalogo");
         assert!(!arasaac.installed);
         assert!(arasaac.removable);
-        assert!(symbols.iter().any(|item| item.id == "symbols:globalsymbols"));
+        assert!(!symbols.iter().any(|item| item.id == "symbols:globalsymbols"));
         assert!(!symbols.iter().any(|item| item.id == "symbols:core"));
     }
 }
@@ -1061,7 +1064,7 @@ pub fn download_globalsymbols_all(
         .map_err(|error| error.to_string())?;
     if !db.global_symbols_enabled() {
         return Err(
-            "Global Symbols è disattivato: attivalo nelle impostazioni insieme a «Mostra contenuti espliciti (adulti)»."
+            "Global Symbols è disattivato: attivalo dal pannello Simbolo."
                 .to_string(),
         );
     }

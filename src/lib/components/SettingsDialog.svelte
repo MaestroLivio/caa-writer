@@ -1,7 +1,9 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { api, isTauri } from "../api";
-import { resetDecisionStatus } from "../decision/client";
+  import { resetDecisionStatus } from "../decision/client";
+  import { predictionModifiers } from "../editor/prediction";
+  import type { PredictionModifier } from "../editor/prediction";
   import ModelManager from "./ModelManager.svelte";
   import { updateTypography, workspace } from "../workspace/layout";
   import { documentFontGroups, interfaceFontGroups } from "../workspace/fonts";
@@ -60,6 +62,15 @@ import { resetDecisionStatus } from "../decision/client";
   }: Props = $props();
 
   let dialog = $state<HTMLDivElement | null>(null);
+  let settingsBody: HTMLDivElement;
+  const categories = [
+    { id: "writing", label: "Scrittura e CAA" },
+    { id: "appearance", label: "Aspetto e accessibilità" },
+    { id: "libraries", label: "Librerie e repertori" },
+    { id: "models", label: "Modelli e prestazioni" },
+    { id: "system", label: "Preferenze e informazioni" },
+  ] as const;
+  let category = $state<(typeof categories)[number]["id"]>("writing");
   const typography = $derived($workspace.typography);
   let aiDraft = $state<AiConfig>({
     enabled: false,
@@ -302,6 +313,19 @@ import { resetDecisionStatus } from "../decision/client";
       event.preventDefault();
       onClose();
     }
+    if (event.key !== "Tab" || !dialog) return;
+    const controls = Array.from(dialog.querySelectorAll<HTMLElement>(
+      'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex="0"]'
+    )).filter((control) => control.getClientRects().length > 0);
+    const first = controls[0];
+    const last = controls[controls.length - 1];
+    if (event.shiftKey && (document.activeElement === first || document.activeElement === dialog)) {
+      event.preventDefault();
+      last?.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first?.focus();
+    }
   }
 
   async function saveCustomProvider() {
@@ -382,8 +406,14 @@ import { resetDecisionStatus } from "../decision/client";
       <button class="btn btn--ghost" onclick={onClose} aria-label="Chiudi impostazioni">Chiudi ✕</button>
     </header>
 
-    <div class="dialog__body">
-      <section class="block">
+    <nav class="settings-categories" aria-label="Categorie delle impostazioni">
+      {#each categories as item}
+        <button type="button" class:active={category === item.id} aria-pressed={category === item.id}
+          onclick={() => { category = item.id; settingsBody.scrollTop = 0; }}>{item.label}</button>
+      {/each}
+    </nav>
+    <div class="dialog__body" bind:this={settingsBody}>
+      <section class="block" hidden={category !== "writing"}>
         <h3>Rappresentazione CAA</h3>
         <div class="row">
           <label for="dlg-intensity">Intensità</label>
@@ -434,30 +464,6 @@ import { resetDecisionStatus } from "../decision/client";
           esportazioni i termini sessuali o anatomici espliciti. Le scelte manuali non vengono
           cancellate; i contenuti espliciti vengono solo esclusi dalla vista e dalla stampa.
         </p>
-        {#if isTauri()}
-          <div class="row">
-            <label for="dlg-global-symbols">Global Symbols (repertorio inglese online)</label>
-            <input
-              id="dlg-global-symbols"
-              type="checkbox"
-              checked={settings.global_symbols}
-              disabled={!settings.show_explicit_symbols}
-              onchange={(event) => onUpdateSettings({ global_symbols: (event.currentTarget as HTMLInputElement).checked })}
-            />
-          </div>
-          <p class="hint">
-            Disattivato per impostazione predefinita. Si può attivare solo insieme a «Mostra
-            contenuti espliciti (adulti)», perché Global Symbols non è filtrato per l'infanzia.
-            Se disattivi i contenuti espliciti, Global Symbols viene disattivato con essi.
-          </p>
-          {#if settings.show_explicit_symbols}
-            <p class="hint" role="status">
-              <strong>Attenzione:</strong> i contenuti espliciti sono attivi e restano tali su ogni
-              schermata finché non li disattivi qui. Tienili attivi solo quando il contesto lo
-              richiede.
-            </p>
-          {/if}
-        {/if}
         <div class="row">
           <label for="dlg-sym-articles">Simbolizza articoli (il, lo, la, un…)</label>
           <input
@@ -530,7 +536,26 @@ import { resetDecisionStatus } from "../decision/client";
         </div>
       </section>
 
-      <section class="block">
+      <section class="block" hidden={category !== "writing"}>
+        <h3>Suggerimenti durante la scrittura</h3>
+        <div class="row">
+          <label for="dlg-predictive">Mostra i completamenti della parola</label>
+          <input id="dlg-predictive" type="checkbox" checked={settings.predictive_suggestions}
+            onchange={(event) => onUpdateSettings({ predictive_suggestions: event.currentTarget.checked })} />
+        </div>
+        <div class="row">
+          <label for="dlg-prediction-shortcut">Combinazione per scegliere un suggerimento</label>
+          <select id="dlg-prediction-shortcut" value={settings.prediction_modifier}
+            disabled={!settings.predictive_suggestions}
+            onchange={(event) => onUpdateSettings({ prediction_modifier: event.currentTarget.value as PredictionModifier })}>
+            {#each predictionModifiers as modifier}
+              <option value={modifier.id}>{modifier.label}+1 / 2 / 3</option>
+            {/each}
+          </select>
+        </div>
+        <p class="hint">Puoi scegliere uno dei tre suggerimenti anche con un clic o con Tab e Invio.</p>
+      </section>
+      <section class="block" hidden={category !== "appearance"}>
         <h3>Tipografia</h3>
         <p class="hint">
           La scala dell'interfaccia e quella del documento sono indipendenti dal testo già scritto:
@@ -695,7 +720,7 @@ import { resetDecisionStatus } from "../decision/client";
         </p>
       </section>
 
-      <section class="block">
+      <section class="block" hidden={category !== "appearance"}>
         <h3>Accessibilità</h3>
         <div class="row">
           <label for="dlg-theme">Tema</label>
@@ -823,7 +848,7 @@ import { resetDecisionStatus } from "../decision/client";
         </div>
       </section>
 
-      <section class="block">
+      <section class="block" hidden={category !== "libraries"}>
         <h3>Librerie online</h3>
         <p class="hint">
           I repertori non sono più duplicati interamente in locale: ARASAAC, Global Symbols, Wikimedia e Openverse
@@ -855,7 +880,7 @@ import { resetDecisionStatus } from "../decision/client";
         </div>
       </section>
 
-      <section class="block">
+      <section class="block" hidden={category !== "libraries"}>
         <h3>Repertorio pittografico</h3>
         <div class="row">
           <label for="dlg-pack">Pacchetto</label>
@@ -896,7 +921,7 @@ import { resetDecisionStatus } from "../decision/client";
         </button>
       </section>
 
-      <section class="block">
+      <section class="block" hidden={category !== "models"}>
         <h3>Prestazioni</h3>
         <p class="hint">
           La digitazione ha sempre la priorità: l'analisi lessicale e quella neurale
@@ -947,7 +972,7 @@ import { resetDecisionStatus } from "../decision/client";
         </div>
       </section>
 
-      <section class="block">
+      <section class="block" hidden={category !== "models"}>
         <h3>Intelligenza artificiale locale</h3>
         {#if aiStatus}
           <p class="hint">{aiStatus.note}</p>
@@ -979,7 +1004,7 @@ import { resetDecisionStatus } from "../decision/client";
         <button class="btn btn--solid" onclick={() => void saveAi()}>Salva configurazione</button>
       </section>
 
-      <section class="block">
+      <section class="block" hidden={category !== "models"}>
         <h3>Motore decisionale semantico</h3>
         <p class="hint">
           Horizon multilingual-zeroshot-large · Apache-2.0 · 568M parametri · ONNX locale.
@@ -1052,7 +1077,7 @@ import { resetDecisionStatus } from "../decision/client";
 
       <ModelManager {aiStatus} {onToast} {onStatusChange} />
 
-      <section class="block">
+      <section class="block" hidden={category !== "models"}>
         <h3>Diagnostica misurata</h3>
         <p class="hint">
           Valori letti dal sistema e dal WebView, non stimati. Apri questa sezione quando
@@ -1100,7 +1125,7 @@ import { resetDecisionStatus } from "../decision/client";
         {/if}
       </section>
 
-      <section class="block">
+      <section class="block" hidden={category !== "models"}>
         <h3>Strumenti IA</h3>
         <select bind:value={toolChoice} aria-label="Strumento IA">
           {#each toolDefs as definition (definition.id)}
@@ -1120,7 +1145,7 @@ import { resetDecisionStatus } from "../decision/client";
         {/if}
       </section>
 
-      <section class="block">
+      <section class="block" hidden={category !== "system"}>
         <h3>Preferenze salvate</h3>
         {#if preferences.length === 0}
           <p class="hint">Nessuna preferenza. Le scelte fatte restano locali.</p>
@@ -1137,7 +1162,7 @@ import { resetDecisionStatus } from "../decision/client";
       </section>
 
       {#if appInfo}
-        <section class="block">
+        <section class="block" hidden={category !== "system"}>
           <h3>Informazioni</h3>
           <dl class="facts">
             <dt>Versione</dt><dd>{appInfo.version}</dd>
@@ -1222,14 +1247,38 @@ import { resetDecisionStatus } from "../decision/client";
   }
   .dialog__body {
     overflow: auto;
-    padding: 8px 18px 20px;
+    padding: 12px 18px 20px;
+    background: color-mix(in srgb, var(--surface, #fff) 94%, currentColor);
   }
+  .settings-categories {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .35rem;
+    padding: .55rem 1rem;
+    border-bottom: 1px solid var(--border, #b9c5d5);
+  }
+  .settings-categories button {
+    border: 1px solid transparent;
+    border-radius: .6rem;
+    padding: .4rem .7rem;
+    min-height: 44px;
+    background: transparent;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .settings-categories button.active {
+    border-color: currentColor;
+    font-weight: 700;
+    background: color-mix(in srgb, var(--surface, #fff) 91%, currentColor);
+  }
+  .settings-categories button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
   .block {
-    padding: 12px 0;
-    border-bottom: 1px solid rgba(100, 116, 139, 0.18);
-  }
-  .block:last-child {
-    border-bottom: none;
+    padding: .9rem 1rem;
+    margin-bottom: .65rem;
+    border: 1px solid var(--border, #d6deea);
+    border-radius: .8rem;
+    background: var(--surface, #fff);
   }
   .block h3 {
     margin: 0 0 8px;

@@ -481,7 +481,13 @@ jobs:
         run: |
           cat CHANGELOG.md > release-notes.md
           printf '\n' >> release-notes.md
-          cat docs/RELEASE_NOTES.md >> release-notes.md
+          VERSION="${TAG#v}"
+          VERSION_NOTES="docs/RELEASE_${VERSION//./_}.md"
+          if [ -f "$VERSION_NOTES" ]; then
+            cat "$VERSION_NOTES" >> release-notes.md
+          else
+            cat docs/RELEASE_NOTES.md >> release-notes.md
+          fi
           gh release create "$TAG" release/* \
             --title "CAA Writer $TAG" \
             --notes-file release-notes.md
