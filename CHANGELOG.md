@@ -4,6 +4,21 @@ Tutte le date sono in formato ISO (AAAA-MM-GG). Il progetto segue SemVer:
 `MAJOR` per cambi incompatibili del formato o delle preferenze, `MINOR` per
 funzionalità compatibili, `PATCH` per correzioni compatibili.
 
+## 0.18.1 — 2026-12-05
+
+### Correzioni
+
+- **Pannello Simbolo senza sovrapposizioni.** Nell’editor universale e
+  nell’editor Utilizzatore le etichette lunghe restano dentro la propria
+  tessera e vanno a capo su due righe; il nome della fonte viene troncato con
+  i puntini. I titoli dei risultati online non escono più dalla tessera.
+- **Risultati locali e online separati.** Due intestazioni distinte evitano che
+  le due file di pittogrammi sembrino una griglia rotta. La griglia locale non
+  usa più un’altezza fissa con scorrimento interno, che tagliava le tessere a
+  metà: scorre l’intero pannello.
+- **Tessere coerenti** anche nella finestra «Cambia pittogramma» e nella striscia
+  delle parole frequenti, con immagini a dimensione fissa e testo contenuto.
+
 ## 0.18.0 — 2026-12-04
 
 - **Pittogrammi contestuali durante la scrittura.** Editor e pannello Simbolo

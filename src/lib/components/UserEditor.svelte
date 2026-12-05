@@ -253,6 +253,16 @@
     settings.show_explicit_symbols || !isExplicitContent(item.label, item.meaning, item.symbol_id)
   ));
 
+  const visibleSymbolResults = $derived(symbolResults.filter((item) =>
+    (settings.global_symbols || item.pack_id !== "globalsymbols") &&
+    (settings.show_explicit_symbols || !isExplicitContent(item.label, item.meaning, item.symbol_id))
+  ));
+
+  const visibleOnlineSymbols = $derived(onlineSymbolResults.filter((item) =>
+    (settings.global_symbols || item.provider !== "global-symbols") &&
+    (settings.show_explicit_symbols || (!item.explicit && !isExplicitContent(item.title, item.source)))
+  ));
+
   function selectToken(pid: string, token: CaaToken) {
     if (!canAlternatives) return;
     if (selectedToken?.pid === pid && selectedToken.token.index === token.index &&
@@ -1124,15 +1134,13 @@
       </form>
       {#if symbolError}<p class="warn">{symbolError}</p>{/if}
 
-      {#if symbolResults.length}
+      {#if visibleSymbolResults.length}
+        <h4 class="user-symbols__results-title">Pittogrammi trovati</h4>
         <div class="user-symbols__grid user-symbols__grid--search" aria-label="Risultati della ricerca">
-          {#each symbolResults.filter((item) =>
-            (settings.global_symbols || item.pack_id !== "globalsymbols") &&
-            (settings.show_explicit_symbols || !isExplicitContent(item.label, item.meaning, item.symbol_id))
-          ) as alternative (alternative.symbol_id)}
+          {#each visibleSymbolResults as alternative (alternative.symbol_id)}
             <button class="user-symbols__item" onclick={() => void applyLocalPanelSymbol(alternative)}>
               {#if alternative.image}
-                <span class="user-symbols__media"><img src={alternative.image} alt="" /></span>
+                <span class="user-symbols__media"><img src={alternative.image} alt="" loading="lazy" /></span>
               {:else if alternative.svg}
                 <span class="user-symbols__media">{@html alternative.svg}</span>
               {/if}
@@ -1141,14 +1149,14 @@
           {/each}
         </div>
       {/if}
-      <OnlinePictogramChoices
-        items={onlineSymbolResults.filter((item) =>
-          (settings.global_symbols || item.provider !== "global-symbols") &&
-          (settings.show_explicit_symbols || (!item.explicit && !isExplicitContent(item.title, item.source)))
-        )}
-        disabled={onlineSymbolBusy}
-        onChoose={(result) => void applyOnlinePanelSymbol(result)}
-      />
+      {#if visibleOnlineSymbols.length}
+        <h4 class="user-symbols__results-title">Pittogrammi online</h4>
+        <OnlinePictogramChoices
+          items={visibleOnlineSymbols}
+          disabled={onlineSymbolBusy}
+          onChoose={(result) => void applyOnlinePanelSymbol(result)}
+        />
+      {/if}
 
       <div class="user-symbols__vocabulary" aria-label="Parole frequenti">
         {#each vocabulary.slice(0, 40) as alternative (alternative.symbol_id)}
@@ -1490,7 +1498,9 @@
   .user-alt__grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+    align-items: stretch;
     gap: 8px;
+    min-width: 0;
     overflow: auto;
     padding: 2px;
   }
@@ -1499,6 +1509,9 @@
     display: grid;
     gap: 2px;
     justify-items: center;
+    align-content: start;
+    min-width: 0;
+    max-width: 100%;
     border: 1px solid #e2e8f0;
     border-radius: 10px;
     background: #fff;
@@ -1507,6 +1520,7 @@
     font: inherit;
     color: inherit;
     min-height: 96px;
+    overflow: hidden;
   }
 
   .user-alt__item:hover { background: #f1f5f9; }
@@ -1519,12 +1533,27 @@
   }
 
   .user-alt__label {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    max-width: 100%;
+    overflow: hidden;
+    overflow-wrap: anywhere;
     font-size: 0.78rem;
     font-weight: 600;
     text-align: center;
+    line-height: 1.15;
   }
 
-  .user-alt__license { font-size: 0.6rem; color: #64748b; text-align: center; }
+  .user-alt__license {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.6rem;
+    color: #64748b;
+    text-align: center;
+  }
 
   .user-message__actions {
     display: flex;
@@ -1547,6 +1576,8 @@
     flex-direction: column;
     align-items: center;
     gap: 6px;
+    min-width: 0;
+    max-width: 100%;
     min-height: 104px;
     padding: 8px;
     border: 2px solid #cdd3df;
@@ -1555,6 +1586,7 @@
     color: #16161a;
     cursor: pointer;
     font: inherit;
+    overflow: hidden;
   }
 
   .user-symbol:hover,
@@ -1570,9 +1602,16 @@
   }
 
   .user-symbol__label {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    max-width: 100%;
+    overflow: hidden;
+    overflow-wrap: anywhere;
     font-size: 0.85rem;
     font-weight: 600;
     text-align: center;
+    line-height: 1.15;
   }
 
   .user-paper {
@@ -1671,11 +1710,13 @@
 
   .user-symbols__body {
     flex: 1 1 auto;
+    min-width: 0;
     min-height: 0;
     display: grid;
     gap: 10px;
     align-content: start;
     overflow: auto;
+    scrollbar-gutter: stable;
   }
 
   .user-symbols__restore {
@@ -1755,16 +1796,23 @@
     font: inherit;
   }
 
+  .user-symbols__results-title {
+    margin: 4px 0 0;
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--muted, #64748b);
+  }
+
   .user-symbols__grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+    align-items: stretch;
     gap: 6px;
-    max-height: 220px;
-    overflow: auto;
+    min-width: 0;
     padding: 2px;
   }
-
-  .user-symbols__grid--search { max-height: 180px; }
 
   .user-symbols__vocabulary {
     display: flex;
@@ -1777,8 +1825,12 @@
 
   .user-symbols__item {
     display: grid;
+    grid-template-rows: auto auto;
+    align-content: start;
     gap: 2px;
     justify-items: center;
+    min-width: 0;
+    max-width: 100%;
     min-height: 86px;
     padding: 6px;
     border: 1px solid #e2e8f0;
@@ -1786,12 +1838,21 @@
     background: #fff;
     color: inherit;
     font: inherit;
+    overflow: hidden;
     cursor: pointer;
     touch-action: manipulation;
   }
 
   .user-symbols__item:hover { background: #f1f5f9; }
   .user-symbols__item.active { border-color: #1f5bd8; background: #dbe7ff; }
+
+  .user-symbols__media {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    flex: none;
+  }
 
   .user-symbols__media :global(svg),
   .user-symbols__media :global(img) {
@@ -1801,6 +1862,12 @@
   }
 
   .user-symbols__label {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    max-width: 100%;
+    overflow: hidden;
+    overflow-wrap: anywhere;
     font-size: 0.72rem;
     font-weight: 600;
     text-align: center;

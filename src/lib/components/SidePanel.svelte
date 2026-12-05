@@ -685,6 +685,12 @@
         (settings.show_explicit_symbols || (!item.explicit && !isExplicitContent(item.title, item.source)))
     )
   );
+  const visibleManualOnline = $derived(
+    manualOnline.filter(
+      (item) => (settings.global_symbols || item.provider !== "global-symbols") &&
+        (settings.show_explicit_symbols || (!item.explicit && !isExplicitContent(item.title, item.source)))
+    )
+  );
   const hiddenExplicitCount = $derived(
     searchResults.length - safeSearchResults.length + (onlineResults.length - safeOnlineResults.length)
   );
@@ -1884,22 +1890,26 @@
               </div>
               {#if searchBusy && searchDisplay.length === 0}
                 <p class="symbol-empty">Cerco…</p>
-              {:else if searchDisplay.length === 0 && manualOnline.length === 0}
+              {:else if searchDisplay.length === 0 && visibleManualOnline.length === 0}
                 <p class="symbol-empty">Nessun risultato. Prova un'altra parola.</p>
               {:else}
-                <div class="symbol-grid symbol-grid--dense">
-                  {#each searchDisplay as alternative (alternative.symbol_id)}
-                    {@render alternativeTile(alternative)}
-                  {/each}
-                </div>
-                <OnlinePictogramChoices
-                  items={manualOnline.filter((item) =>
-                    (settings.global_symbols || item.provider !== "global-symbols") &&
-                    (settings.show_explicit_symbols || (!item.explicit && !isExplicitContent(item.title, item.source)))
-                  )}
-                  disabled={onlineBusy}
-                  onChoose={(result) => void useOnline(result)}
-                />
+                {#if searchDisplay.length}
+                  <div class="symbol-grid symbol-grid--dense">
+                    {#each searchDisplay as alternative (alternative.symbol_id)}
+                      {@render alternativeTile(alternative)}
+                    {/each}
+                  </div>
+                {/if}
+                {#if visibleManualOnline.length}
+                  <div class="symbol-results-head">
+                    <span>Pittogrammi online</span>
+                  </div>
+                  <OnlinePictogramChoices
+                    items={visibleManualOnline}
+                    disabled={onlineBusy}
+                    onChoose={(result) => void useOnline(result)}
+                  />
+                {/if}
               {/if}
             {:else if displayAlternatives.length > 0}
               <div class="symbol-grid symbol-grid--dense">
