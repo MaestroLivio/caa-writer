@@ -4,6 +4,10 @@ Tutte le date sono in formato ISO (AAAA-MM-GG). Il progetto segue SemVer:
 `MAJOR` per cambi incompatibili del formato o delle preferenze, `MINOR` per
 funzionalità compatibili, `PATCH` per correzioni compatibili.
 
+## 0.19.1 — 2026-12-27
+
+- ONNX Runtime integrato nell'APK. Horizon è facoltativo su Android a 64 bit, con verifica del runtime prima del download e impostazioni dedicate per la memoria.
+
 ## 0.19.0 — 2026-12-27
 
 - Google Drive facoltativo per profilo su macOS e Windows, con invio automatico e recupero manuale.

@@ -146,6 +146,7 @@ export function warmupDecisionModel(): Promise<void> {
 
 /// Invalida lo stato memorizzato dopo installazione/rimozione del modello.
 export function resetDecisionStatus() {
+  warmupRequest = null;
   cachedStatus = null;
   statusRequest = null;
 }

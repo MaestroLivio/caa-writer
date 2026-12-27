@@ -1,6 +1,6 @@
 [package]
 name = "caa-writer"
-version = "0.19.0"
+version = "0.19.1"
 description = "Word processor CAA offline con motore semantico locale"
 authors = ["CAA Writer contributors"]
 edition = "2021"
@@ -55,9 +55,16 @@ tar = "0.4"
 
 # Motore decisionale semantico: ONNX Runtime + tokenizer Hugging Face.
 # Opzionali per non appesantire le build che non includono il modello.
-ort = { version = "=2.0.0-rc.9", optional = true }
 ort-sys = { version = "=2.0.0-rc.9", optional = true }
 tokenizers = { version = "0.21", optional = true, default-features = false, features = ["fancy-regex"] }
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+ort = { version = "=2.0.0-rc.9", optional = true }
+
+# Gradle include libonnxruntime.so dall'AAR Android, senza binari desktop.
+[target.'cfg(target_os = "android")'.dependencies]
+libloading = { version = "0.8", optional = true }
+ort = { version = "=2.0.0-rc.9", optional = true, default-features = false, features = ["ndarray", "half", "load-dynamic"] }
 
 # AVIF decodificabile solo dove è disponibile dav1d: su macOS arm64 (Homebrew).
 # Gli altri target compilano il supporto AVIF in sola codifica e dichiarano il
@@ -81,7 +88,7 @@ tempfile = "3"
 default = []
 # Motore decisionale Horizon (ONNX). Richiede i pesi installati dal Gestore
 # pacchetti; la build scarica il runtime ONNX Runtime per la piattaforma.
-onnx = ["dep:ort", "dep:ort-sys", "dep:tokenizers"]
+onnx = ["dep:ort", "dep:ort-sys", "dep:tokenizers", "dep:libloading"]
 # Incluso dalle build di release: incorpora il frontend invece di usare devUrl.
 custom-protocol = ["tauri/custom-protocol"]
 

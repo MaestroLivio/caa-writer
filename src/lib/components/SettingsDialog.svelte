@@ -1031,8 +1031,8 @@
           {/if}
           {#if !decisionStatus.runtime_feature}
             <p class="warn">
-              Questa versione non include ONNX. Scaricare i pesi di Horizon non abilita
-              l'analisi neurale. Puoi verificare o rimuovere i file già presenti.
+              ONNX non è disponibile. Su Android Horizon richiede un'app a 64 bit con
+              il runtime integrato. Puoi verificare o rimuovere i file già presenti.
             </p>
           {/if}
         {:else}

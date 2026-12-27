@@ -16,7 +16,7 @@ e le versioni dei documenti nella cartella dedicata. Su un altro computer scegli
 
 ## Stato attuale (verificare sempre su questa macchina)
 
-Versione corrente del codice: **0.19.0** (27 dicembre 2026). Gli installer sono nella
+Versione corrente del codice: **0.19.1** (27 dicembre 2026). Gli installer sono nella
 [pagina delle release](https://github.com/MaestroLivio/caa-writer/releases).
 
 Il software è in **sviluppo iniziale** e non va considerato stabile: vedi

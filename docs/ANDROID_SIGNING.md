@@ -12,6 +12,13 @@ devono mai entrarci.
 
 ## Cosa fa il flusso automatico
 
+Da 0.19.1 lo script di build abilita la feature Rust `onnx` e aggiunge a Gradle
+`com.microsoft.onnxruntime:onnxruntime-android:1.23.2`. Dopo la verifica della
+firma, `build` controlla la presenza di `libonnxruntime.so` e di `OrtGetApiBase`
+per ogni ABI dell'app. Il comando `verify` resta utilizzabile per gli APK storici.
+I pesi non sono inclusi. Prima di proporre Horizon, l'app controlla che il
+processo sia a 64 bit e che il runtime esponga l'API richiesta da `ort-sys`.
+
 `scripts/android_signing.py` gestisce l'intera catena:
 
 | Passo | Comando | Effetto |

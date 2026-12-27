@@ -69,6 +69,10 @@ GRADLE_BLOCK = f"""{MARKER_BEGIN} — generato da scripts/android_signing.py.
 // `tauri android init`. Le credenziali arrivano da variabili d'ambiente
 // oppure da `signing.properties` nella radice del progetto Android; entrambi
 // restano fuori dal repository.
+dependencies {{
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.23.2")
+}}
+
 val caaSigningProperties = Properties()
 val caaSigningFile = rootProject.file("signing.properties")
 if (caaSigningFile.isFile) {{
@@ -843,10 +847,25 @@ def newest_apk() -> Path:
     return max(pool, key=lambda path: path.stat().st_mtime)
 
 
+def check_onnx(apk: Path) -> None:
+    """Verifica il runtime per ogni ABI dell'app, prima di distribuire l'APK."""
+    with zipfile.ZipFile(apk) as archive:
+        names = set(archive.namelist())
+        abis = {name.split("/")[1] for name in names
+                if name.startswith("lib/") and name.endswith("/libcaa_writer_lib.so")}
+        if not abis:
+            raise SigningError("Libreria nativa CAA Writer assente dall'APK.")
+        for abi in sorted(abis):
+            runtime = f"lib/{abi}/libonnxruntime.so"
+            if runtime not in names or b"OrtGetApiBase" not in archive.read(runtime):
+                raise SigningError(f"ONNX Runtime assente o non valido per {abi}.")
+            print(f"ONNX Runtime: {abi} verificato")
+
+
 def command_build(args: argparse.Namespace) -> int:
     command_prepare(args)
 
-    command = ["npm", "run", "tauri", "android", "build", "--", "--apk"]
+    command = ["npm", "run", "tauri", "android", "build", "--", "--apk", "--features", "onnx"]
     if args.target:
         command += ["--target", args.target]
     run(command)
@@ -862,6 +881,7 @@ def command_build(args: argparse.Namespace) -> int:
         apk=str(apk), sdk=args.sdk, expected_cert=getattr(args, "expected_cert", None)
     )
     command_verify(verify_args)
+    check_onnx(apk)
 
     version = app_version()
     destination = Path(args.output_dir or (ROOT / "dist-release" / version)).expanduser()

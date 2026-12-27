@@ -176,6 +176,9 @@ fn run_library(_app: &AppHandle, _id: &str) -> Result<String, String> {
 /// nel primo avvio obbligatorio: senza pesi il motore usa solo le regole e lo
 /// dichiara, quindi l'app resta utilizzabile anche se la rete manca.
 fn run_semantic(app: &AppHandle, id: &str) -> Result<String, String> {
+    if cfg!(target_os = "android") && !crate::decision::engine::runtime_available() {
+        return Err("Horizon richiede Android a 64 bit con ONNX Runtime disponibile.".into());
+    }
     let engine = app.state::<Engine>();
     update(id, |task| {
         task.phase = "Scarico il modello semantico Horizon (circa 1,5 GB)…".to_string();

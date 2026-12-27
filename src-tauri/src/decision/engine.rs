@@ -573,7 +573,7 @@ impl DecisionEngine {
     pub fn from_paths(paths: &crate::paths::AppPaths) -> Self {
         #[cfg(feature = "onnx")]
         {
-            if let Some(scorer) = crate::decision::onnx::OnnxHorizon::from_installed(paths) {
+            if let Some(scorer) = runtime_available().then(|| crate::decision::onnx::OnnxHorizon::from_installed(paths)).flatten() {
                 return Self::with_scorer(Arc::new(scorer));
             }
         }
@@ -692,12 +692,41 @@ pub fn invalidate_cached_engines() {
 
 static ENGINE_CACHE: OnceLock<Mutex<HashMap<String, Arc<DecisionEngine>>>> = OnceLock::new();
 
+/// Non proporre il modello Large a un processo Android a 32 bit. Verifica
+/// l'API prima di entrare in ort, che in release abortisce se manca la .so.
+pub fn runtime_available() -> bool {
+    #[cfg(all(feature = "onnx", target_os = "android"))]
+    {
+        static RUNTIME: OnceLock<Option<libloading::Library>> = OnceLock::new();
+        if usize::BITS < 64 {
+            return false;
+        }
+        return RUNTIME.get_or_init(|| {
+            // SAFETY: nome fisso nel namespace dell'APK firmato; firma C di
+            // OrtGetApiBase da ort-sys. Il modulo resta caricato per il processo.
+            unsafe {
+                let lib = libloading::Library::new("libonnxruntime.so").ok()?;
+                let get_base = lib.get::<unsafe extern "C" fn() -> *const ort_sys::OrtApiBase>(
+                    b"OrtGetApiBase\0",
+                ).ok()?;
+                let api = get_base().as_ref()?.GetApi?;
+                if api(ort_sys::ORT_API_VERSION).is_null() {
+                    return None;
+                }
+                Some(lib)
+            }
+        }).is_some();
+    }
+    #[cfg(not(all(feature = "onnx", target_os = "android")))]
+    cfg!(feature = "onnx")
+}
+
 /// Stato del modello Horizon e del motore, senza inizializzare la sessione.
 pub fn status_json(paths: &crate::paths::AppPaths) -> serde_json::Value {
     let status = model::status(paths);
     json!({
         "model": status,
-        "runtime_feature": cfg!(feature = "onnx"),
+        "runtime_feature": runtime_available(),
     })
 }
 

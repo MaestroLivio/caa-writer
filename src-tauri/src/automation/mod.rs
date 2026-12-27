@@ -550,7 +550,7 @@ pub fn dispatch_with_options(
             let model_value = serde_json::to_value(crate::decision::model::status(&engine.paths))
                 .unwrap_or(Value::Null);
             let mut value = engine_ref.status(model_value);
-            value["runtime_feature"] = json!(cfg!(feature = "onnx"));
+            value["runtime_feature"] = json!(crate::decision::engine::runtime_available());
             Ok(value)
         }
         "decision.classify" => {

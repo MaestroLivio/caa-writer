@@ -70,10 +70,16 @@ impl OnnxHorizon {
                 ..Default::default()
             }))
             .map_err(|error| format!("truncation: {error}"))?;
-        let session = Session::builder()
+        let builder = Session::builder()
             .map_err(|error| format!("sessione ONNX: {error}"))?
             .with_intra_threads(threads_for_profile())
-            .map_err(|error| format!("thread ONNX: {error}"))?
+            .map_err(|error| format!("thread ONNX: {error}"))?;
+        #[cfg(target_os = "android")]
+        let builder = builder
+            .with_config_entry("session.disable_prepacking", "1")
+            .and_then(|b| b.with_memory_pattern(false))
+            .map_err(|error| format!("memoria ONNX: {error}"))?;
+        let session = builder
             .commit_from_file(&model_path)
             .map_err(|error| format!("caricamento {}: {error}", model_path.display()))?;
         let names: Vec<&str> = session
@@ -183,7 +189,7 @@ fn threads_for_profile() -> usize {
     let available = std::thread::available_parallelism()
         .map(|value| value.get())
         .unwrap_or(2);
-    available.clamp(1, 4)
+    available.clamp(1, if cfg!(target_os = "android") { 2 } else { 4 })
 }
 
 /// Cartella del modello, con override per test e sviluppo.

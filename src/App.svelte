@@ -39,7 +39,7 @@
   import { freeBoardFromLayout, freeBoardSpec } from "./lib/freeboard";
   import { api, isTauri, drivePath } from "./lib/api";
   import { predictionModifiers } from "./lib/editor/prediction";
-  import { classify, decisionUsable } from "./lib/decision/client";
+  import { classify, decisionUsable, resetDecisionStatus } from "./lib/decision/client";
   import { charLength, isNeuralMethod } from "./lib/decision/ranking";
   import { isExplicitContent } from "./lib/content-filter";
   import { rasterizeSymbols } from "./lib/raster";
@@ -953,6 +953,7 @@
   }
 
   function finishDownloads() {
+    resetDecisionStatus();
     downloadsMandatory = false;
   }
   const unitKey = (pid: string, index: number) => `${pid}:${index}`;

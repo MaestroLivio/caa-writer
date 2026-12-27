@@ -60,7 +60,7 @@ pub async fn decision_status(state: State<'_, Engine>) -> Result<serde_json::Val
     let model = serde_json::to_value(crate::decision::model::status(&state.paths))
         .map_err(|error| error.to_string())?;
     let mut value = engine.status(model);
-    value["runtime_feature"] = serde_json::json!(cfg!(feature = "onnx"));
+    value["runtime_feature"] = serde_json::json!(crate::decision::engine::runtime_available());
     value["piper_download"] = serde_json::json!(!cfg!(target_os = "android"));
     Ok(value)
 }
@@ -106,6 +106,9 @@ pub async fn decision_model_install(
     state: State<'_, Engine>,
     force: bool,
 ) -> Result<serde_json::Value, String> {
+    if cfg!(target_os = "android") && !crate::decision::engine::runtime_available() {
+        return Err("Horizon richiede Android a 64 bit con ONNX Runtime disponibile.".into());
+    }
     let paths = state.paths.clone();
     let report = tauri::async_runtime::spawn_blocking(move || {
         crate::decision::model::install(&paths, force)
