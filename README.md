@@ -10,9 +10,13 @@ Videoscrittore con **simbolizzazione CAA assistita in italiano** e **Visual Reso
 materiali CAA, ABA e TEACCH. Applicazione desktop Tauri 2 (Rust + Svelte), pensata per funzionare
 **offline** su Windows 10/11 e macOS, anche su computer con 4 GB di RAM, senza GPU dedicata.
 
+Nel codice in sviluppo puoi [collegare un profilo a Google Drive](docs/GOOGLE_DRIVE.md)
+su macOS e Windows. Dopo il consenso l'app invia automaticamente le preferenze del profilo
+e le versioni dei documenti nella cartella dedicata. Su un altro computer scegli quali versioni recuperare.
+
 ## Stato attuale (verificare sempre su questa macchina)
 
-Versione corrente del codice: **0.18.1** (5 dicembre 2026). Gli installer sono nella
+Versione corrente del codice: **0.19.0** (27 dicembre 2026). Gli installer sono nella
 [pagina delle release](https://github.com/MaestroLivio/caa-writer/releases).
 
 Il software è in **sviluppo iniziale** e non va considerato stabile: vedi

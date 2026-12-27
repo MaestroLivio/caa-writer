@@ -100,6 +100,24 @@ async function call<T>(command: string, args?: Record<string, unknown>): Promise
   return invoke<T>(command, args);
 }
 
+export interface DriveItem { id: string; name: string; createdTime: string }
+export interface DriveState {
+  enabled?: boolean;
+  folder?: string;
+  spaces?: DriveItem[];
+  files?: DriveItem[];
+  restored?: string;
+  settings?: boolean;
+  uploaded?: number;
+}
+
+export async function drivePath(id: string | undefined, name = "") {
+  if (!id || !isTauri()) return name;
+  const state = await api.driveSync(id, null, "folder").catch(() => null);
+  if (!state?.folder) return name;
+  return state.folder + (state.folder.includes("\\") ? "\\" : "/") + name.replace(/[\\/:]/g, "_");
+}
+
 export const api = {
   appInfo: () => call<AppInfo>("app_info"),
   decisionStatus: () => call<DecisionStatus>("decision_status"),
@@ -134,6 +152,9 @@ export const api = {
   packageRemove: (id: string) => call<void>("package_remove", { id }),
   checkUpdates: () => call<UpdateInfo>("check_updates"),
   openRepositoryLink: (url: string) => call<void>("open_repository_link", { url }),
+  openReleases: () => call<void>("open_repository_link", {
+    url: "https://github.com/MaestroLivio/caa-writer/releases/latest",
+  }),
 
   symbolizeParagraph: (text: string, options: SymbolizeOptions) =>
     call<ParagraphResult>("symbolize_paragraph", { text, options }),
@@ -189,8 +210,16 @@ export const api = {
   runCli: (method: string, params: unknown) =>
     call<CliRunResult>("run_cli", { method, params }),
   profilesList: () => call<Profile[]>("profiles_list"),
-  profileSave: (profile: Profile, creatorPin: string | null = null) =>
-    call<void>("profile_save", { profile, creatorPin }),
+  driveSync: (id: string, creatorPin: string | null, action: "folder" | "auto" | "status" | "spaces" | "enable" | "list" | "restore" | "sync", selection = "") =>
+    call<DriveState>("drive_sync", { id, creatorPin, action, selection }),
+  driveAuth: (id: string, creatorPin: string | null, action: "status" | "connect" | "verify" | "disconnect" | "cancel" | "pause") =>
+    call<{ supported: boolean; configured?: boolean; email?: string | null; path?: string } | null>(
+      "drive_auth", { id, creatorPin, action }
+    ),
+  profileSave: async (profile: Profile, creatorPin: string | null = null) => {
+    await call<void>("profile_save", { profile, creatorPin });
+    window.dispatchEvent(new CustomEvent("caa-profile-saved", { detail: profile.id }));
+  },
   profileDelete: (id: string, creatorPin: string | null = null) =>
     call<void>("profile_delete", { id, creatorPin }),
   profileSetActive: (id: string) => call<void>("profile_set_active", { id }),
@@ -321,8 +350,11 @@ export const api = {
       modifiers,
     }),
 
-  saveDocument: (path: string, payload: DocumentPayload) =>
-    call<ExportResult>("save_document", { path, payload }),
+  saveDocument: async (path: string, payload: DocumentPayload) => {
+    const result = await call<ExportResult>("save_document", { path, payload });
+    window.dispatchEvent(new CustomEvent("caa-saved", { detail: path }));
+    return result;
+  },
   loadDocument: (path: string) => call<LoadedDocument>("load_document", { path }),
   documentStamp: (path: string) => call<string | null>("document_stamp", { path }),
   removeRecoveryDraft: () => call<boolean>("remove_recovery_draft"),

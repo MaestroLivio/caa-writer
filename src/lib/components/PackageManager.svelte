@@ -302,14 +302,10 @@
             <span class="badge badge--accent">Disponibile {updates.latest_version}</span>
             <button
               class="btn btn--solid"
-              disabled={!onStartDownload}
-              title={onStartDownload ? undefined : "Il download automatico richiede l'app desktop."}
-              onclick={() => onStartDownload?.(["update"])}
-            >Aggiorna ora</button>
+              onclick={() => void api.openReleases().catch(e => error = String(e))}
+            >Vedi versione su GitHub</button>
             <span class="hint">
-              Il download sceglie automaticamente il pacchetto per questo computer e apre
-              l'installatore: su macOS il DMG, su Windows il programma di installazione. La
-              libreria materiali è inclusa e si aggiorna con l'app.
+              Aggiornamento automatico sospeso: l'app non può ancora verificare la firma dell'installatore.
             </span>
           {:else if updates.latest_version}
             <span class="badge">Già aggiornato ({updates.latest_version})</span>

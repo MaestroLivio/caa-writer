@@ -4,6 +4,13 @@ Tutte le date sono in formato ISO (AAAA-MM-GG). Il progetto segue SemVer:
 `MAJOR` per cambi incompatibili del formato o delle preferenze, `MINOR` per
 funzionalità compatibili, `PATCH` per correzioni compatibili.
 
+## 0.19.0 — 2026-12-27
+
+- Google Drive facoltativo per profilo su macOS e Windows, con invio automatico e recupero manuale.
+- Primo avvio offline e pacchetti selezionabili. Android usa le regole locali e non richiede Horizon o Piper desktop.
+- Ripresa del download Horizon, avanzamento per byte e verifica SHA-256 dei file.
+- Protezioni per il salvataggio dei documenti e sospensione dell'apertura automatica degli installer non verificati.
+
 ## 0.18.1 — 2026-12-05
 
 ### Correzioni

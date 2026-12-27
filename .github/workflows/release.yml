@@ -100,7 +100,13 @@ jobs:
       - name: Test TypeScript della selezione
         run: npm run test:frontend
 
+      - name: Escludi report semantici precedenti
+        shell: bash
+        run: rm -f tests/last_report.json
+
       - name: Test Rust
+        env:
+          CAA_REQUIRE_SEMANTIC: "1"
         working-directory: src-tauri
         run: |
           # La cache Cargo conserva path assoluti ai Cellar Homebrew e alla
@@ -109,12 +115,12 @@ jobs:
           cargo test --all-targets --features onnx -- --nocapture
 
       - name: Report semantico
-        if: always()
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: semantic-report-${{ runner.os }}
           path: tests/last_report.json
-          if-no-files-found: ignore
+          if-no-files-found: error
 
   build:
     name: Bundle (${{ matrix.name }})

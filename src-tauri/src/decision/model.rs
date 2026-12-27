@@ -198,10 +198,26 @@ pub fn sha256_file(path: &Path) -> Result<String, String> {
 /// temporanea, verificati con SHA-256 e solo allora spostati nella posizione
 /// definitiva. Richiede rete; dopo l'installazione il modello funziona offline.
 pub fn install(paths: &AppPaths, force: bool) -> Result<InstallReport, String> {
+    install_with_progress(paths, force, |_, _| {})
+}
+
+static INSTALL: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+pub fn install_with_progress(
+    paths: &AppPaths,
+    force: bool,
+    progress: impl Fn(u64, u64),
+) -> Result<InstallReport, String> {
+    let _guard = INSTALL
+        .try_lock()
+        .map_err(|_| "Installazione Horizon già in corso.")?;
+    let total = FILES.iter().map(|f| f.bytes).sum();
+    progress(0, total);
     let target = model_dir(paths);
     if target.is_dir() && !force {
         let existing = verify(paths);
         if existing.ok {
+            progress(total, total);
             return Ok(InstallReport {
                 installed: true,
                 model_dir: target.display().to_string(),
@@ -214,19 +230,18 @@ pub fn install(paths: &AppPaths, force: bool) -> Result<InstallReport, String> {
         .map_err(|error| format!("cartella modelli: {error}"))?;
     let temp = paths
         .models_dir
-        .join(format!(".{MODEL_ID}.tmp-{}", std::process::id()));
-    if temp.exists() {
-        std::fs::remove_dir_all(&temp).map_err(|error| format!("pulizia temporanea: {error}"))?;
-    }
+        .join(format!(".{MODEL_ID}.{REVISION}.partial"));
     std::fs::create_dir_all(temp.join("onnx"))
         .map_err(|error| format!("cartella temporanea: {error}"))?;
 
-    let result = (|| -> Result<(), String> {
+    {
         let client = reqwest::blocking::Client::builder()
-            .timeout(std::time::Duration::from_secs(900))
+            .connect_timeout(std::time::Duration::from_secs(30))
+            .timeout(std::time::Duration::from_secs(7200))
             .user_agent("caa-writer/decision-model-installer")
             .build()
             .map_err(|error| format!("client HTTP: {error}"))?;
+        let mut done = 0;
         for file in FILES {
             let url = format!(
                 "https://huggingface.co/{REPOSITORY}/resolve/{REVISION}/{}",
@@ -237,14 +252,17 @@ pub fn install(paths: &AppPaths, force: bool) -> Result<InstallReport, String> {
                 std::fs::create_dir_all(parent)
                     .map_err(|error| format!("cartella {}: {error}", parent.display()))?;
             }
-            download_verified(&client, &url, &destination, file.sha256, file.bytes)?;
+            download_verified(
+                &client,
+                &url,
+                &destination,
+                file.sha256,
+                file.bytes,
+                |bytes| progress(done + bytes, total),
+            )?;
+            done += file.bytes;
+            progress(done, total);
         }
-        Ok(())
-    })();
-
-    if let Err(error) = result {
-        let _ = std::fs::remove_dir_all(&temp);
-        return Err(error);
     }
 
     if target.exists() {
@@ -299,19 +317,65 @@ fn download_verified(
     destination: &Path,
     expected_sha256: &str,
     expected_bytes: u64,
+    progress: impl Fn(u64),
 ) -> Result<(), String> {
-    let mut response = client
-        .get(url)
-        .send()
-        .map_err(|error| format!("{url}: {error}"))?;
-    if !response.status().is_success() {
-        return Err(format!("{url}: HTTP {}", response.status()));
-    }
-    let mut file =
-        File::create(destination).map_err(|error| format!("{}: {error}", destination.display()))?;
+    let mut written = match std::fs::symlink_metadata(destination) {
+        Ok(meta) if meta.is_file() => meta.len(),
+        Ok(_) => return Err("Percorso temporaneo Horizon non valido.".into()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => 0,
+        Err(e) => return Err(e.to_string()),
+    };
     let mut hasher = Sha256::new();
-    let mut written = 0u64;
-    let mut buffer = [0u8; 64 * 1024];
+    let mut buffer = vec![0u8; 64 * 1024];
+    if written > 0 && written <= expected_bytes {
+        let mut existing = File::open(destination).map_err(|e| e.to_string())?;
+        loop {
+            let n = existing.read(&mut buffer).map_err(|e| e.to_string())?;
+            if n == 0 {
+                break;
+            }
+            hasher.update(&buffer[..n]);
+        }
+        if written == expected_bytes
+            && format!("{:x}", hasher.clone().finalize()) == expected_sha256
+        {
+            return Ok(());
+        }
+    }
+    let mut request = client.get(url);
+    if written > 0 && written < expected_bytes {
+        request = request.header("Range", format!("bytes={written}-"));
+    }
+    let mut response = request
+        .send()
+        .map_err(|error| format!("{url}: {}", error.without_url()))?;
+    match response.status().as_u16() {
+        200 => {
+            written = 0;
+            hasher = Sha256::new();
+        }
+        206 if written > 0 && written < expected_bytes => {
+            let expected = format!("bytes {written}-{}/{expected_bytes}", expected_bytes - 1);
+            if response
+                .headers()
+                .get("content-range")
+                .and_then(|h| h.to_str().ok())
+                != Some(expected.as_str())
+            {
+                return Err("Horizon: intervallo di ripresa errato.".into());
+            }
+        }
+        _ => return Err(format!("{url}: HTTP {}", response.status())),
+    }
+    progress(written);
+    let mut file = File::options()
+        .create(true)
+        .write(true)
+        .truncate(written == 0)
+        .append(written > 0)
+        .open(destination)
+        .map_err(|error| format!("{}: {error}", destination.display()))?;
+    let mut last = written;
     loop {
         let read = response
             .read(&mut buffer)
@@ -319,10 +383,17 @@ fn download_verified(
         if read == 0 {
             break;
         }
+        if written + read as u64 > expected_bytes {
+            return Err("Horizon: dimensione superiore al manifest.".into());
+        }
         hasher.update(&buffer[..read]);
         file.write_all(&buffer[..read])
             .map_err(|error| format!("{}: {error}", destination.display()))?;
         written += read as u64;
+        if written - last >= 512 * 1024 {
+            progress(written);
+            last = written;
+        }
     }
     file.flush()
         .map_err(|error| format!("{}: {error}", destination.display()))?;
@@ -334,6 +405,8 @@ fn download_verified(
     }
     let actual = format!("{:x}", hasher.finalize());
     if actual != expected_sha256 {
+        drop(file);
+        let _ = std::fs::remove_file(destination);
         return Err(format!(
             "{}: SHA-256 {actual} diverso da {expected_sha256}",
             destination.display()
@@ -343,6 +416,15 @@ fn download_verified(
 }
 
 pub fn remove(paths: &AppPaths) -> Result<bool, String> {
+    let _guard = INSTALL
+        .try_lock()
+        .map_err(|_| "Installazione Horizon in corso.")?;
+    let partial = paths
+        .models_dir
+        .join(format!(".{MODEL_ID}.{REVISION}.partial"));
+    if partial.is_dir() {
+        std::fs::remove_dir_all(partial).map_err(|e| e.to_string())?;
+    }
     let dir = model_dir(paths);
     if !dir.exists() {
         return Ok(false);
@@ -354,6 +436,65 @@ pub fn remove(paths: &AppPaths) -> Result<bool, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn resume_or_restart_horizon() {
+        use std::net::TcpListener;
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("weights");
+        let hash = format!("{:x}", Sha256::digest(b"abcdef"));
+        let client = reqwest::blocking::Client::builder()
+            .no_proxy()
+            .build()
+            .unwrap();
+        for (status, body, ok) in [
+            (
+                "206 Partial Content\r\nContent-Range: bytes 3-5/6",
+                "def",
+                true,
+            ),
+            ("200 OK", "abcdef", true),
+            (
+                "206 Partial Content\r\nContent-Range: bytes 2-5/6",
+                "cdef",
+                false,
+            ),
+            (
+                "206 Partial Content\r\nContent-Range: bytes 3-5/6",
+                "xyz",
+                false,
+            ),
+        ] {
+            std::fs::write(&path, b"abc").unwrap();
+            let server = TcpListener::bind("127.0.0.1:0").unwrap();
+            let url = format!("http://{}/weights", server.local_addr().unwrap());
+            let worker = std::thread::spawn(move || {
+                use std::io::BufRead;
+                let (mut socket, _) = server.accept().unwrap();
+                let headers = std::io::BufReader::new(&socket)
+                    .lines()
+                    .map(Result::unwrap)
+                    .take_while(|line| !line.is_empty())
+                    .collect::<Vec<_>>();
+                assert!(headers
+                    .iter()
+                    .any(|h| h.eq_ignore_ascii_case("range: bytes=3-")));
+                write!(
+                    socket,
+                    "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                )
+                .unwrap();
+            });
+            let result = download_verified(&client, &url, &path, &hash, 6, |_| {});
+            worker.join().unwrap();
+            assert_eq!(result.is_ok(), ok);
+            if ok {
+                assert_eq!(std::fs::read(&path).unwrap(), b"abcdef");
+                download_verified(&client, &url, &path, &hash, 6, |_| {}).unwrap();
+            }
+        }
+    }
 
     #[test]
     fn manifest_is_internally_consistent() {

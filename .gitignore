@@ -1,5 +1,7 @@
 # --- Project memory: MUST stay local (spec §2.4) ---
 /Contesto.md
+google-oauth.json
+client_secret*.json
 
 # --- Log di sviluppo locale ---
 /.tauri-dev.log

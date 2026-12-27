@@ -29,6 +29,10 @@ pub mod model;
 pub mod paths;
 pub mod packages;
 pub mod profiles;
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+mod drive_auth;
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+mod drive_sync;
 pub mod pictogram_import;
 pub mod online_search;
 pub mod process;
@@ -240,6 +244,8 @@ pub fn run() {
             commands::run_cli,
             commands::profiles_list,
             commands::profile_save,
+            commands::drive_auth,
+            commands::drive_sync,
             commands::profile_delete,
             commands::profile_set_active,
             commands::profile_active,

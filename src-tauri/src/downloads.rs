@@ -80,16 +80,20 @@ pub fn status() -> DownloadSnapshot {
     }
 }
 
-pub fn start(app: AppHandle, id: String) -> Result<(), String> {
-    let (label, initial_phase) = match id.as_str() {
+fn task_info(id: &str) -> Result<(&'static str, &'static str), String> {
+    Ok(match id {
         "symbols:arasaac" => ("ARASAAC — catalogo completo", "Preparazione…"),
         "symbols:globalsymbols" => ("Global Symbols — catalogo del lessico", "Preparazione…"),
         "voice" => ("Voce neurale italiana", "Preparazione…"),
         "semantic" => ("Motore semantico Horizon", "Preparazione…"),
-        "update" => ("Aggiornamento di CAA Writer", "Preparazione…"),
+        "update" => return Err("Aggiornamento automatico sospeso: verifica della firma non disponibile.".into()),
         "library" => ("Libreria materiali", "Preparazione…"),
         other => return Err(format!("Pacchetto sconosciuto: {other}")),
-    };
+    })
+}
+
+pub fn start(app: AppHandle, id: String) -> Result<(), String> {
+    let (label, initial_phase) = task_info(&id)?;
     {
         let mut map = tasks().lock().map_err(|_| "stato download non disponibile".to_string())?;
         map.retain(|_, task| !task.finished);
@@ -114,7 +118,6 @@ pub fn start(app: AppHandle, id: String) -> Result<(), String> {
             "symbols:globalsymbols" => run_symbols(&app, &id, false),
             "voice" => run_voice(&app, &id),
             "semantic" => run_semantic(&app, &id),
-            "update" => run_update(&app, &id),
             "library" => run_library(&app, &id),
             _ => Err("Pacchetto sconosciuto".to_string()),
         };
@@ -177,7 +180,13 @@ fn run_semantic(app: &AppHandle, id: &str) -> Result<String, String> {
     update(id, |task| {
         task.phase = "Scarico il modello semantico Horizon (circa 1,5 GB)…".to_string();
     });
-    let report = crate::decision::model::install(&engine.paths, false)?;
+    let report = crate::decision::model::install_with_progress(&engine.paths, false, |done,total| {
+        update(id, |task| {
+            task.done = done;
+            task.total = total;
+            task.phase = format!("Horizon: {} di {} MiB", done / 1_048_576, total / 1_048_576);
+        });
+    })?;
     crate::decision::engine::invalidate_cached_engines();
     Ok(format!(
         "Motore semantico installato in {}: {} file verificati, {:.1} MB.",
@@ -187,74 +196,10 @@ fn run_semantic(app: &AppHandle, id: &str) -> Result<String, String> {
     ))
 }
 
-/// Scarica l'asset della release adatto a questa piattaforma e apre
-/// l'installatore. Non sostituisce nulla da solo: macOS apre il DMG, Windows
-/// avvia il programma di installazione.
-fn run_update(app: &AppHandle, id: &str) -> Result<String, String> {
-    let engine = app.state::<Engine>();
-    update(id, |task| {
-        task.phase = "Cerco la versione più recente…".to_string()
-    });
-    let asset = crate::packages::update_asset()?;
-
-    let folder = engine.paths.data_dir.join("updates");
-    std::fs::create_dir_all(&folder).map_err(|error| format!("cartella aggiornamenti: {error}"))?;
-    let file_name = Path::new(&asset.file_name)
-        .file_name()
-        .and_then(|name| name.to_str())
-        .ok_or_else(|| "nome del pacchetto di aggiornamento non valido".to_string())?
-        .to_string();
-    let destination = folder.join(&file_name);
-
-    update(id, |task| {
-        task.phase = format!("Scarico la versione {}…", asset.version)
-    });
-    download_file(&asset.url, &destination, asset.size, |done, total| {
-        let expected = total.max(asset.size);
-        update(id, |task| {
-            task.done = done;
-            task.total = expected;
-            task.phase = format!("Scarico la versione {}…", asset.version);
-        });
-    })?;
-
-    update(id, |task| task.phase = "Apro l'installatore…".to_string());
-    open_installer(&destination)?;
-    Ok(format!(
-        "Versione {} scaricata in {}. Completa l'installazione dalla finestra aperta.",
-        asset.version,
-        destination.display()
-    ))
-}
-
-fn open_installer(path: &Path) -> Result<(), String> {
-    #[cfg(target_os = "macos")]
-    {
-        crate::process::command("open")
-            .arg(path)
-            .spawn()
-            .map_err(|error| format!("apertura del DMG: {error}"))?;
-        return Ok(());
-    }
-    #[cfg(target_os = "windows")]
-    {
-        crate::process::command("cmd")
-            .arg("/C")
-            .arg("start")
-            .arg("")
-            .arg(path)
-            .spawn()
-            .map_err(|error| format!("avvio dell'installatore: {error}"))?;
-        return Ok(());
-    }
-    #[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
-    {
-        let _ = path;
-        Err("L'aggiornamento automatico è disponibile per macOS e Windows.".to_string())
-    }
-}
-
 fn run_voice(app: &AppHandle, id: &str) -> Result<String, String> {
+    if cfg!(target_os = "android") {
+        return Err("Piper desktop non è disponibile su Android.".into());
+    }
     let engine = app.state::<Engine>();
     let voice_dir = engine.paths.data_dir.join("voice");
     std::fs::create_dir_all(&voice_dir)
@@ -535,8 +480,12 @@ mod tests {
 
     #[test]
     fn unknown_package_is_rejected() {
-        // Senza AppHandle non possiamo avviare un job, ma il controllo del nome
-        // avviene prima di qualsiasi thread.
-        assert_eq!(status().tasks.len(), 0);
+        assert!(task_info("unknown").is_err());
+    }
+
+    #[test]
+    fn unsigned_update_is_refused_before_scheduling() {
+        assert!(task_info("update").unwrap_err().contains("firma"));
+        assert!(task_info("voice").is_ok());
     }
 }

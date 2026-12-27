@@ -61,6 +61,7 @@ pub async fn decision_status(state: State<'_, Engine>) -> Result<serde_json::Val
         .map_err(|error| error.to_string())?;
     let mut value = engine.status(model);
     value["runtime_feature"] = serde_json::json!(cfg!(feature = "onnx"));
+    value["piper_download"] = serde_json::json!(!cfg!(target_os = "android"));
     Ok(value)
 }
 
@@ -1704,6 +1705,52 @@ pub fn profile_save(
 }
 
 #[tauri::command]
+pub async fn drive_sync(
+    app: tauri::AppHandle,
+    id: String,
+    creator_pin: Option<String>,
+    action: String,
+    selection: Option<String>,
+) -> Result<serde_json::Value, String> {
+    on_blocking(move || {
+        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        return crate::drive_sync::run(&app.state::<Engine>(), &id, creator_pin.as_deref().unwrap_or(""),
+            &action, selection.as_deref().unwrap_or(""));
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        {
+            let _ = (app, id, creator_pin, action, selection);
+            Ok(serde_json::json!({"enabled":false}))
+        }
+    }).await
+}
+
+#[tauri::command]
+pub async fn drive_auth(
+    app: tauri::AppHandle,
+    id: String,
+    creator_pin: Option<String>,
+    action: String,
+) -> Result<serde_json::Value, String> {
+    on_blocking(move || {
+        let state = app.state::<Engine>();
+        let check = || {
+            let db = state.db()?;
+            profiles::require_creator(&db, creator_pin.as_deref().unwrap_or(""))?;
+            profiles::get_profile(&db, &id)?.ok_or("Salva prima il profilo.")?;
+            Ok::<(), String>(())
+        };
+        check()?;
+        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        return crate::drive_auth::run(&state.paths.data_dir, &id, &action, check);
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        {
+            let _ = action;
+            Ok(serde_json::json!({"supported": false}))
+        }
+    }).await
+}
+
+#[tauri::command]
 pub fn profile_delete(
     state: State<'_, Engine>,
     id: String,
@@ -1711,6 +1758,8 @@ pub fn profile_delete(
 ) -> Result<(), String> {
     let db = state.db()?;
     profiles::require_creator(&db, creator_pin.as_deref().unwrap_or(""))?;
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    crate::drive_auth::forget(&state.paths.data_dir, &id)?;
     profiles::delete_profile(&db, &id)
 }
 

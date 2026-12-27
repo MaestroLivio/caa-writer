@@ -85,6 +85,8 @@ fn build_engine() -> Engine {
     engine
 }
 
+mod support;
+
 #[test]
 fn semantic_corpus_accuracy() {
     let raw = std::fs::read_to_string(corpus_path()).expect("corpus leggibile");
@@ -101,11 +103,10 @@ fn semantic_corpus_accuracy() {
     // misure non sono confrontabili. Il catalogo non è nel repository (si
     // scarica con `scripts/fetch_arasaac.py`), quindi il test si salta
     // dichiarandolo invece di fallire per un dato mancante.
-    if !resources_dir().join("symbol-packs").join("arasaac").exists() {
-        eprintln!(
-            "catalogo ARASAAC assente: corpus semantico saltato (scripts/fetch_arasaac.py). \
-             Senza i pittogrammi le soglie di regressione non sono valutabili."
-        );
+    if !resources_dir().join("symbol-packs").join("arasaac").is_dir() {
+        support::report("Accuratezza non misurata: catalogo ARASAAC assente.");
+        assert_ne!(std::env::var("CAA_REQUIRE_SEMANTIC").as_deref(), Ok("1"),
+                   "La pubblicazione richiede la misura sul corpus.");
         return;
     }
 
@@ -414,4 +415,5 @@ fn semantic_corpus_accuracy() {
         errors.is_empty(),
         "la simbolizzazione ha prodotto errori: {errors:?}"
     );
+    support::report("Corpus semantico: accuratezza misurata e soglie superate.");
 }

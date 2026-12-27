@@ -1,6 +1,7 @@
 <script lang="ts">
   import { language, strings } from "../i18n";
-  import { api } from "../api";
+  import { api, isTauri } from "../api";
+  import DriveConnection from "./DriveConnection.svelte";
   import type { LibraryEntry, Profile } from "../types";
 
   interface Props {
@@ -39,6 +40,7 @@
   let pinConfirm = $state("");
   let savingPin = $state(false);
   let busy = $state(false);
+  let driveWorking = $state(false);
   let error = $state("");
   let notice = $state("");
 
@@ -47,6 +49,7 @@
   let confirmDeleteProfileId = $state("");
 
   function closeHandler(event: KeyboardEvent) {
+    if (driveWorking) return;
     if (event.key === "Escape") {
       if (confirmDeleteOpen) {
         confirmDeleteOpen = false;
@@ -189,6 +192,7 @@
         await api.profileSetActive(draft.id);
       }
       await onChanged();
+      selectedId = draft.id;
       notice = strings[$language].profileManager.profileSaved;
     } catch (err) {
       error = err instanceof Error ? err.message : String(err);
@@ -253,7 +257,7 @@
   <div class="report-dialog profile-manager" role="dialog" aria-modal="true" aria-label={pm.title}>
     <header class="report-dialog__head">
       <h2>{pm.title}</h2>
-      <button class="btn btn--ghost" onclick={onClose} aria-label={pm.close}>×</button>
+      <button class="btn btn--ghost" disabled={driveWorking} onclick={onClose} aria-label={pm.close}>×</button>
     </header>
 
     <div class="profile-manager__body">
@@ -262,10 +266,11 @@
           <button
             class="profile-list__item"
             class:active={selectedId === profile.id}
+            disabled={busy || driveWorking}
             onclick={() => void select(profile.id)}
           >{profile.name}</button>
         {/each}
-        <button class="btn btn--ghost" onclick={newProfile}>{pm.newProfile}</button>
+        <button class="btn btn--ghost" disabled={busy || driveWorking} onclick={newProfile}>{pm.newProfile}</button>
       </aside>
 
       {#if draft}
@@ -295,6 +300,15 @@
               </select>
             </label>
           </div>
+
+          {#if isTauri() && selectedId && !busy}
+            {#key selectedId}
+              <DriveConnection id={selectedId} {creatorPin} bind:working={driveWorking}
+                onRestored={async () => { await onChanged(); await select(selectedId); }} />
+            {/key}
+          {:else if isTauri() && !selectedId}
+            <p class="hint">Salva il profilo per collegare Google Drive.</p>
+          {/if}
 
           <fieldset class="profile-features">
             <legend>{pm.enabledFeatures}</legend>
@@ -359,8 +373,8 @@
           </fieldset>
 
           <div class="profile-actions">
-            <button class="btn btn--solid" onclick={() => void save()} disabled={busy}>{pm.saveProfile}</button>
-            <button class="btn btn--ghost" onclick={confirmRemoveProfile} disabled={busy || !selectedId}>{pm.deleteProfile}</button>
+            <button class="btn btn--solid" onclick={() => void save()} disabled={busy || driveWorking}>{pm.saveProfile}</button>
+            <button class="btn btn--ghost" onclick={confirmRemoveProfile} disabled={busy || driveWorking || !selectedId}>{pm.deleteProfile}</button>
             <button
               class="btn btn--ghost"
               onclick={() => void api.profileSetActive(draft!.id).then(onChanged)}

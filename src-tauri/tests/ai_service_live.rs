@@ -3,6 +3,7 @@
 //! misura la latenza. Se le risorse non sono presenti la prova viene dichiarata
 //! non eseguita invece di essere simulata.
 
+mod support;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -13,14 +14,13 @@ use caa_writer_lib::model::AiConfig;
 #[test]
 fn shared_server_answers_and_caches() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../resources/ai");
-    let server = root.join("llama-server");
+    let server = root.join(if cfg!(windows) { "llama-server.exe" } else { "llama-server" });
     let model = root.join("model.gguf");
-    if !server.exists() || !model.exists() {
-        eprintln!(
-            "risorse assenti ({} / {}): prova live non eseguita",
-            server.display(),
-            model.display()
-        );
+    if !server.is_file() || !model.is_file() {
+        support::report(&format!(
+            "Servizio IA non provato: server presente = {}, modello presente = {}.",
+            server.is_file(), model.is_file()
+        ));
         return;
     }
 
@@ -58,6 +58,7 @@ fn shared_server_answers_and_caches() {
     assert_eq!(first, second, "la cache deve restituire la stessa risposta");
     let metrics = service.metrics();
     assert!(metrics.cache_hits >= 1, "la cache non è stata usata");
+    support::report("Servizio IA: risposta e cache verificate.");
     println!(
         "istanza condivisa: prima risposta {first_ms} ms, dalla cache {second_ms} ms, risposta {:?}",
         first.trim()

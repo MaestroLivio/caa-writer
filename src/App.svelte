@@ -37,7 +37,7 @@
   import FreeBoard from "./lib/components/FreeBoard.svelte";
   import { recordRecent } from "./lib/recent";
   import { freeBoardFromLayout, freeBoardSpec } from "./lib/freeboard";
-  import { api, isTauri } from "./lib/api";
+  import { api, isTauri, drivePath } from "./lib/api";
   import { predictionModifiers } from "./lib/editor/prediction";
   import { classify, decisionUsable } from "./lib/decision/client";
   import { charLength, isNeuralMethod } from "./lib/decision/ranking";
@@ -266,6 +266,53 @@
   let cliOpen = $state(false);
   let profiles = $state<Profile[]>([]);
   let activeProfile = $state<Profile | null>(null);
+  $effect(() => {
+    const id = activeProfile?.id;
+    if (!native || !id) return;
+    let timer: ReturnType<typeof setTimeout>;
+    let disposed = false;
+    let running = false;
+    let lastError = "";
+    async function sync() {
+      if (running || disposed) return;
+      running = true;
+      try {
+        const result = await api.driveSync(id!, null, "auto");
+        if (!disposed && result.uploaded) toast(`Google Drive: ${result.uploaded} versioni salvate.`, "info");
+        lastError = "";
+      } catch (e) {
+        if (!disposed && String(e) !== lastError) toast(`Drive in attesa. ${String(e)}`, "warn");
+        lastError = String(e);
+      } finally {
+        running = false;
+      }
+    }
+    function schedule() {
+      clearTimeout(timer);
+      timer = setTimeout(sync, 1800);
+    }
+    async function saved(event: Event) {
+      const path = (event as CustomEvent<string>).detail;
+      const folder = await drivePath(id);
+      if (folder && path.startsWith(folder) && !disposed) schedule();
+    }
+    function profileSaved(event: Event) {
+      if ((event as CustomEvent<string>).detail === id) schedule();
+    }
+    schedule();
+    const retry = setInterval(sync, 180000);
+    window.addEventListener("online", schedule);
+    window.addEventListener("caa-saved", saved);
+    window.addEventListener("caa-profile-saved", profileSaved);
+    return () => {
+      disposed = true;
+      clearTimeout(timer);
+      clearInterval(retry);
+      window.removeEventListener("online", schedule);
+      window.removeEventListener("caa-saved", saved);
+      window.removeEventListener("caa-profile-saved", profileSaved);
+    };
+  });
   let userBoards = $state<ProfileBoard[]>([]);
   let creatorUnlocked = $state(true);
   let creatorPin = $state("");
@@ -841,8 +888,8 @@
     if (speechPoll) clearInterval(speechPoll);
   });
 
-  /// Primo avvio e primo avvio dopo un aggiornamento: il motore semantico e
-  /// la voce neurale devono essere presenti e funzionanti da subito.
+  let offerHorizon = $state(false);
+  let offerPiper = $state(false);
   const FIRST_RUN_KEY = "caa.firstrun.packages.v3";
   onMount(() => {
     if (!native) return;
@@ -853,18 +900,11 @@
         return false;
       }
     })();
-    if (!keyDone) {
+    if (keyDone) return;
+    void api.decisionStatus().catch(() => null).then((decision) => {
+      offerHorizon = Boolean(decision?.runtime_feature);
+      offerPiper = decision?.piper_download === true;
       firstRunOpen = true;
-      return;
-    }
-    // Dopo un aggiornamento i pesi possono mancare: in quel caso si riapre la
-    // finestra invece di lasciare il motore in modalità solo regole.
-    void Promise.allSettled([api.decisionStatus(), api.voiceStatus()]).then(([decision, voice]) => {
-      const modelMissing =
-        decision.status === "fulfilled" && !decision.value.model?.installed;
-      const voiceMissing =
-        voice.status === "fulfilled" && !voice.value.installed;
-      if (modelMissing || voiceMissing) firstRunOpen = true;
     });
   });
 
@@ -893,23 +933,13 @@
     }
   }
 
-  /// Avvia i download scelti. Al primo avvio la finestra non si chiude finché
-  /// i job non sono terminati; dal Gestore pacchetti può restare in background.
-  async function startDownloads(ids: string[], mandatory: boolean) {
+  async function startDownloads(ids: string[]) {
     const jobs = ids.filter(
       (id) =>
         id === "voice" ||
         id === "semantic" ||
-        id === "update" ||
         id.startsWith("symbols:")
     );
-    if (mandatory) markFirstRunDone();
-    // La voce è attiva per impostazione predefinita insieme ai suoni dell'app.
-    if (native) {
-      void api.setSetting("speech.enabled", "true");
-      settings = { ...settings, speech_enabled: true, typing_sound: true };
-      void persistSettings();
-    }
     firstRunOpen = false;
     for (const id of jobs) {
       try {
@@ -918,7 +948,7 @@
         toast(error instanceof Error ? error.message : String(error), "error");
       }
     }
-    downloadsMandatory = mandatory;
+    downloadsMandatory = false;
     downloadsOpen = true;
   }
 
@@ -1589,7 +1619,7 @@
     if (!path || universalFromLibrary || universalReadOnly) {
       const picked = await saveDialog({
         title: "Salva documento universale",
-        defaultPath: `${document.title || "documento"}.caadoc`,
+        defaultPath: await drivePath(activeProfile?.id, `${document.title || "documento"}.caadoc`),
         filters: [{ name: "Documento CAA Writer", extensions: ["caadoc"] }],
       });
       if (!picked) return;
@@ -1758,7 +1788,7 @@
     if (!path || askPath) {
       const picked = await saveDialog({
         title: "Salva documento CAA",
-        defaultPath: `${docTitle || "documento"}.caadoc`,
+        defaultPath: await drivePath(activeProfile?.id, `${docTitle || "documento"}.caadoc`),
         filters: [{ name: "Documento CAA Writer", extensions: ["caadoc"] }],
       });
       if (!picked) return;
@@ -1791,6 +1821,7 @@
     }
     const picked = await openDialog({
       title: "Apri documento CAA",
+      defaultPath: (await drivePath(activeProfile?.id)) || undefined,
       multiple: false,
       filters: [{ name: "Documento CAA Writer", extensions: ["caadoc"] }],
     });
@@ -1807,7 +1838,7 @@
     if (!path) {
       const picked = await saveDialog({
         title: "Salva foglio libero",
-        defaultPath: `${data.title || "progetto-libero"}.caadoc`,
+        defaultPath: await drivePath(activeProfile?.id, `${data.title || "progetto-libero"}.caadoc`),
         filters: [{ name: "Documento CAA Writer", extensions: ["caadoc"] }],
       });
       if (!picked) return;
@@ -1868,7 +1899,7 @@
     const savedSpec: LayoutSpecification = { ...spec, document_type: "communicator" };
     const picked = await saveDialog({
       title: "Salva comunicatore",
-      defaultPath: `${spec.title || "comunicatore"}.caadoc`,
+      defaultPath: await drivePath(activeProfile?.id, `${spec.title || "comunicatore"}.caadoc`),
       filters: [{ name: "Documento CAA Writer", extensions: ["caadoc"] }],
     });
     if (!picked) return;
@@ -5076,15 +5107,13 @@
     <div class="update-banner" role="status">
       <div>
         <strong>CAA Writer {startupUpdate.latest_version} è disponibile.</strong>
-        <span>Versione installata: {startupUpdate.current_version}. Il download sceglie il pacchetto per questo computer.</span>
+        <span>Versione installata: {startupUpdate.current_version}. Aggiornamento automatico sospeso.</span>
       </div>
       <div class="update-banner__actions">
         <button
           class="btn btn--solid"
-          onclick={() => {
-            startupUpdate = null;
-            void startDownloads(["update"], false);
-          }}>Aggiorna ora</button>
+          onclick={() => void api.openReleases().catch(error => toast(String(error), "error"))}
+        >Vedi versione su GitHub</button>
         <button class="btn btn--ghost" onclick={() => (startupUpdate = null)}>Più tardi</button>
       </div>
     </div>
@@ -5905,7 +5934,11 @@
 {/if}
 
 {#if firstRunOpen}
-  <FirstRunPackages onStart={(ids) => void startDownloads(ids, true)} />
+  <FirstRunPackages {offerHorizon} {offerPiper} onStart={(ids) => {
+    markFirstRunDone();
+    firstRunOpen = false;
+    if (ids.length) void startDownloads(ids);
+  }} />
 {/if}
 
 {#if downloadsOpen}
@@ -5933,7 +5966,7 @@
       // l'avanzamento resta visibile invece di finire dietro alla finestra.
       packagesOpen = false;
       requestedPackages = [];
-      void startDownloads(ids, false);
+      void startDownloads(ids);
     }}
     onClose={() => {
       packagesOpen = false;

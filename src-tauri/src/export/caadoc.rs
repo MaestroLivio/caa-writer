@@ -13,7 +13,7 @@
 
 use std::fs::File;
 use std::io::{Read, Write};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use serde_json::json;
 use zip::write::SimpleFileOptions;
@@ -35,13 +35,35 @@ pub fn save(
     payload: &DocumentPayload,
     attributions: &[AttributionEntry],
 ) -> Result<ExportResult, String> {
-    let tmp: PathBuf = path.with_extension("caadoc.tmp");
-    let mut warnings: Vec<String> = Vec::new();
+    save_checked(path, payload, attributions, |_| Ok(()))
+}
 
-    {
-        let file = File::create(&tmp).map_err(|e| format!("impossibile creare il documento: {e}"))?;
+fn save_checked(
+    path: &Path,
+    payload: &DocumentPayload,
+    attributions: &[AttributionEntry],
+    mut before_write: impl FnMut(&str) -> Result<(), String>,
+) -> Result<ExportResult, String> {
+    // Il temporaneo esclusivo impedisce a due processi di scrivere insieme.
+    // Dopo un arresto anomalo conserviamo l'eventuale copia da recuperare.
+    let mut name = path.as_os_str().to_owned();
+    name.push(".tmp");
+    let tmp = Path::new(&name);
+    let file = File::options().write(true).create_new(true).open(tmp).map_err(|e| {
+        if e.kind() == std::io::ErrorKind::AlreadyExists {
+            format!("Salvataggio in corso o interrotto ({}). Attendi o usa Salva con nome.", tmp.display())
+        } else {
+            format!("impossibile creare il documento: {e}")
+        }
+    })?;
+
+    let result = (|| -> Result<(), String> {
         let mut zip = ZipWriter::new(file);
         let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+        let mut entry = |name: &str, content: &str| {
+            before_write(name)?;
+            write_entry(&mut zip, name, content, options)
+        };
 
         let manifest = json!({
             "format": FORMAT_NAME,
@@ -54,7 +76,7 @@ pub fn save(
             "preferences": payload.preferences.len(),
             "license": "CC BY-NC-SA 4.0 (contenuti originali) — i pittogrammi di terzi conservano la licenza d'origine",
         });
-        write_entry(&mut zip, "manifest.json", &manifest.to_string(), options, &mut warnings)?;
+        entry("manifest.json", &manifest.to_string())?;
 
         let document = json!({
             "title": payload.title,
@@ -65,37 +87,31 @@ pub fn save(
             "universal": payload.universal,
             "saved_at": now_iso(),
         });
-        write_entry(&mut zip, "document.json", &document.to_string(), options, &mut warnings)?;
-        write_entry(
-            &mut zip,
+        entry("document.json", &document.to_string())?;
+        entry(
             "preferences.json",
             &serde_json::to_string(&payload.preferences).map_err(|e| e.to_string())?,
-            options,
-            &mut warnings,
         )?;
-        write_entry(
-            &mut zip,
+        entry(
             "licenses.json",
             &serde_json::to_string(attributions).map_err(|e| e.to_string())?,
-            options,
-            &mut warnings,
         )?;
         // Testo semplice: garantisce il recupero del contenuto anche senza
         // l'applicazione (requisito: nessuna perdita di informazione).
-        write_entry(&mut zip, "plain.txt", &payload.plain_text, options, &mut warnings)?;
+        entry("plain.txt", &payload.plain_text)?;
 
         for asset in &payload.assets {
             match &asset.svg {
                 Some(svg) => {
                     let name = format!("assets/symbols/{}.svg", sanitize_id(&asset.symbol_id));
-                    write_entry(&mut zip, &name, svg, options, &mut warnings)?;
+                    entry(&name, svg)?;
                 }
                 None => {
                     if let Some(png) = &asset.png_base64 {
                         let name = format!("assets/symbols/{}.png.b64", sanitize_id(&asset.symbol_id));
-                        write_entry(&mut zip, &name, png, options, &mut warnings)?;
+                        entry(&name, png)?;
                     } else {
-                        warnings.push(format!(
+                        return Err(format!(
                             "simbolo {} senza dati incorporati",
                             asset.symbol_id
                         ));
@@ -104,17 +120,19 @@ pub fn save(
             }
         }
 
-        zip.finish().map_err(|e| format!("chiusura archivio: {e}"))?;
+        before_write("finish")?;
+        zip.finish().map_err(|e| format!("chiusura archivio: {e}"))?
+            .sync_all().map_err(|e| format!("sincronizzazione archivio: {e}"))?;
+        std::fs::rename(tmp, path).map_err(|e| format!("impossibile completare il salvataggio: {e}"))
+    })();
+    if let Err(error) = result {
+        let _ = std::fs::remove_file(tmp);
+        return Err(error);
     }
-
-    std::fs::rename(&tmp, path).map_err(|e| {
-        let _ = std::fs::remove_file(&tmp);
-        format!("impossibile completare il salvataggio: {e}")
-    })?;
 
     Ok(ExportResult {
         path: path.to_string_lossy().to_string(),
-        warnings,
+        warnings: Vec::new(),
     })
 }
 
@@ -248,12 +266,8 @@ fn write_entry(
     name: &str,
     content: &str,
     options: SimpleFileOptions,
-    warnings: &mut Vec<String>,
 ) -> Result<(), String> {
-    if let Err(e) = zip.start_file(name, options) {
-        warnings.push(format!("{name}: {e}"));
-        return Ok(());
-    }
+    zip.start_file(name, options).map_err(|e| format!("creazione {name}: {e}"))?;
     zip.write_all(content.as_bytes())
         .map_err(|e| format!("scrittura {name}: {e}"))?;
     Ok(())
@@ -302,6 +316,55 @@ mod tests {
                 "elements": []
             })),
         }
+    }
+
+    #[test]
+    fn interrupted_save_preserves_previous_document() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("test.caadoc");
+        let mut data = payload();
+        save(&path, &data, &[]).unwrap();
+        let original = std::fs::read(&path).unwrap();
+        data.plain_text = "Nuova versione".into();
+        for failure in ["manifest.json", "document.json", "preferences.json", "licenses.json",
+                        "plain.txt", "assets/symbols/core.fruit.peach.svg", "finish"] {
+            let result = save_checked(&path, &data, &[], |name| {
+                if name == failure { Err("errore simulato".into()) } else { Ok(()) }
+            });
+            assert!(result.is_err(), "{failure}");
+            assert_eq!(std::fs::read(&path).unwrap(), original);
+            assert!(load(&path).unwrap().preferences[0].locked);
+            assert!(!path.with_extension("caadoc.tmp").exists());
+        }
+        save(&path, &data, &[]).unwrap();
+        assert_eq!(load(&path).unwrap().plain_text, data.plain_text);
+    }
+
+    #[test]
+    fn duplicate_asset_entry_does_not_replace_valid_document() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("test.caadoc");
+        let mut data = payload();
+        save(&path, &data, &[]).unwrap();
+        let original = std::fs::read(&path).unwrap();
+        data.assets.push(data.assets[0].clone());
+        let error = save(&path, &data, &[]).unwrap_err();
+        assert!(error.contains("assets/symbols/core.fruit.peach.svg"));
+        assert_eq!(std::fs::read(&path).unwrap(), original);
+        assert!(!path.with_extension("caadoc.tmp").exists());
+    }
+
+    #[test]
+    fn concurrent_save_cannot_truncate_another_writer() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("test.caadoc");
+        save_checked(&path, &payload(), &[], |name| {
+            if name == "document.json" {
+                assert!(save(&path, &payload(), &[]).is_err());
+            }
+            Ok(())
+        }).unwrap();
+        assert_eq!(load(&path).unwrap().plain_text, payload().plain_text);
     }
 
     #[test]

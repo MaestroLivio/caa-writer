@@ -493,6 +493,7 @@ export interface DecisionStatus {
   audit_entries: number;
   model: DecisionModelStatus;
   runtime_feature: boolean;
+  piper_download?: boolean;
 }
 
 export interface DecisionCandidate {

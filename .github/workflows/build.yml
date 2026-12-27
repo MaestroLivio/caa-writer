@@ -44,6 +44,12 @@ jobs:
       - name: Controllo tipi e build frontend
         run: npm run build
 
+      - run: npm run test:frontend
+
+      - name: Escludi report semantici precedenti
+        shell: bash
+        run: rm -f tests/last_report.json
+
       - name: Test Rust
         working-directory: src-tauri
         run: |
@@ -53,7 +59,7 @@ jobs:
           cargo test --all-targets --features onnx -- --nocapture
 
       - name: Report semantico
-        if: always()
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: semantic-report-${{ matrix.os }}

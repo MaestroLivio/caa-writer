@@ -1,27 +1,17 @@
 <script lang="ts">
-  // Installazione obbligatoria al primo avvio e dopo un aggiornamento.
-  //
-  // I cataloghi di pittogrammi, il motore semantico Horizon e la voce neurale
-  // vengono scaricati e verificati prima di aprire l'editor: senza pesi il
-  // motore userebbe solo le regole e la voce cadrebbe su quella di sistema.
-  // Non esiste un rinvio: la finestra si chiude quando i download sono finiti.
-
   interface Props {
-    /// Avvia i download scelti e blocca l'uso finché non sono terminati.
+    offerHorizon: boolean;
+    offerPiper: boolean;
     onStart: (ids: string[]) => void;
   }
 
-  let { onStart }: Props = $props();
+  let { onStart, offerHorizon, offerPiper }: Props = $props();
 
   type OptionalPackage = {
     id: string;
     name: string;
     note: string;
     size: string;
-    /// Richiesto per il primo avvio: non si può deselezionare.
-    required?: boolean;
-    /// Il modello neurale non viene mai scaricato senza una scelta esplicita.
-    offByDefault?: boolean;
   };
 
   const optionalPackages: OptionalPackage[] = [
@@ -30,31 +20,26 @@
       name: "Pittogrammi ARASAAC — catalogo completo",
       note: "Tutte le immagini del catalogo italiano ARASAAC, non solo le parole del lessico. Restano nella cartella dati dell'utente.",
       size: "circa 14.000 immagini",
-      required: true,
     },
     {
       id: "semantic",
       name: "Motore semantico Horizon",
       note: "Analizza la frase per scegliere fra i pittogrammi già proposti. È il modello Horizon Large (568 milioni di parametri): il download è di circa 1,5 GB e la prima analisi può richiedere qualche secondo. Senza questo modello il programma usa le sole regole deterministiche e lo dichiara.",
       size: "circa 1,5 GB",
-      required: true,
     },
     {
       id: "voice",
       name: "Voce neurale italiana",
       note: "Lettura offline con Piper, attiva subito. In assenza della voce, la sintesi usa la voce di sistema.",
       size: "circa 60 MB",
-      required: true,
     },
   ];
 
-  let selected = $state<string[]>(
-    optionalPackages.filter((item) => item.required).map((item) => item.id)
-  );
+  const available = $derived(optionalPackages.filter(item =>
+    item.id === "semantic" ? offerHorizon : item.id === "voice" ? offerPiper : true));
+  let selected = $state<string[]>(["symbols:arasaac"]);
 
   function toggle(id: string) {
-    const item = optionalPackages.find((entry) => entry.id === id);
-    if (item?.required) return;
     selected = selected.includes(id)
       ? selected.filter((entry) => entry !== id)
       : [...selected, id];
@@ -67,29 +52,26 @@
       <div>
         <h1 id="firstrun-title">Installazione dei componenti</h1>
         <p>
-          Il programma funziona offline. Al primo avvio scarica il catalogo ARASAAC, il motore
-          semantico e la voce neurale: servono tutti, quindi non sono deselezionabili e l'editor
-          si apre a installazione completata. Global Symbols è facoltativo e funziona online:
-          puoi abilitarlo dal pannello Simbolo.
+          Scegli i componenti da scaricare per l'uso offline. Puoi anche aprire subito l'editor.
+          {#if !offerHorizon}Questa versione usa le regole locali. Horizon richiede il motore ONNX.{/if}
         </p>
       </div>
     </header>
 
     <fieldset class="firstrun__list">
-      <legend class="sr-only">Pacchetti richiesti</legend>
-      {#each optionalPackages as item (item.id)}
+      <legend class="sr-only">Pacchetti disponibili</legend>
+      {#each available as item (item.id)}
         <label class="firstrun__item" class:firstrun__item--on={selected.includes(item.id)}>
           <input
             type="checkbox"
-            checked={selected.includes(item.id) || Boolean(item.required)}
-            disabled={item.required}
+            checked={selected.includes(item.id)}
             onchange={() => toggle(item.id)}
           />
           <span class="firstrun__text">
             <strong>{item.name}</strong>
             <span>{item.note}</span>
             <span class="firstrun__size">
-              {item.size}{item.required ? " · richiesto" : ""}{item.offByDefault ? " · non selezionato per impostazione predefinita" : ""}
+              {item.size}
             </span>
           </span>
         </label>
@@ -97,15 +79,13 @@
     </fieldset>
 
     <p class="firstrun__hint">
-      I pacchetti sono richiesti: il programma li scarica e li verifica prima di aprire
-      l'editor, così il motore semantico e la voce neurale funzionano subito, non in un
-      secondo momento. Le immagini si importano dai file, non si generano. Una volta
-      terminati, tutto funziona offline.
+      Per scaricare i pacchetti usa una connessione stabile e lascia aperta l'app.
     </p>
 
     <footer class="firstrun__actions">
-      <button class="btn btn--solid" onclick={() => onStart(selected)}>
-        Scarica i pacchetti richiesti e continua
+      <button class="btn" onclick={() => onStart([])}>Continua offline</button>
+      <button class="btn btn--solid" disabled={!selected.length} onclick={() => onStart(selected)}>
+        Scarica selezionati
       </button>
     </footer>
   </div>

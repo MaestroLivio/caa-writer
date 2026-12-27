@@ -265,15 +265,9 @@
     }
   }
 
-  /// Scarica il pacchetto della versione nuova e apre l'installatore del
-  /// sistema: nessun file viene sostituito senza che l'utente lo confermi.
-  async function downloadSoftwareUpdate() {
+  async function openReleases() {
     try {
-      await api.downloadStart("update");
-      onToast(
-        "Download dell'aggiornamento avviato: al termine si apre l'installatore.",
-        "info"
-      );
+      await api.openReleases();
     } catch (error) {
       onToast(error instanceof Error ? error.message : String(error), "error");
     }
@@ -441,14 +435,17 @@
           <input
             id="dlg-neural"
             type="checkbox"
-            checked={settings.neural_context}
+            disabled={!decisionStatus?.runtime_feature}
+            checked={Boolean(decisionStatus?.runtime_feature && settings.neural_context)}
             onchange={(event) => onUpdateSettings({ neural_context: (event.currentTarget as HTMLInputElement).checked })}
           />
         </div>
         <p class="hint">
-          Il reranking Horizon usa il modello semantico installato al primo avvio e lavora
+          {#if decisionStatus?.runtime_feature}
+          Il reranking Horizon usa il modello semantico installato e lavora
           durante la digitazione, offline. I token con scelta manuale o confidenza alta non
           vengono toccati.
+          {:else}Horizon richiede una versione con ONNX. Restano attive le regole locali.{/if}
         </p>
         <div class="row">
           <label for="dlg-explicit">Mostra contenuti espliciti (adulti)</label>
@@ -1016,7 +1013,7 @@
             <dt>Stato</dt>
             <dd>{decisionStatus.model.installed ? "installato" : "non installato"}</dd>
             <dt>Motore</dt>
-            <dd>{decisionStatus.neural ? "Horizon (ONNX)" : "regole deterministiche (modello assente)"}</dd>
+            <dd>{decisionStatus.neural ? "Horizon (ONNX)" : "regole deterministiche"}</dd>
             <dt>Revisione</dt>
             <dd>{decisionStatus.model.revision.slice(0, 12)}</dd>
             <dt>Licenza</dt>
@@ -1026,7 +1023,7 @@
             <dt>Cache</dt>
             <dd>{decisionStatus.cache.hits} hit · {decisionStatus.cache.misses} miss</dd>
           </dl>
-          {#if !decisionStatus.model.installed}
+          {#if decisionStatus.runtime_feature && !decisionStatus.model.installed}
             <p class="warn">
               Mancano {decisionStatus.model.missing.length} file. Le funzioni deterministiche
               restano attive; installa il modello per la classificazione semantica.
@@ -1034,8 +1031,8 @@
           {/if}
           {#if !decisionStatus.runtime_feature}
             <p class="warn">
-              Questa build non include il runtime ONNX: ricompila con
-              <code>cargo build --features onnx</code> per usare il modello.
+              Questa versione non include ONNX. Scaricare i pesi di Horizon non abilita
+              l'analisi neurale. Puoi verificare o rimuovere i file già presenti.
             </p>
           {/if}
         {:else}
@@ -1052,7 +1049,7 @@
         <div class="row">
           <button
             class="btn btn--solid"
-            disabled={decisionBusy || !isTauri()}
+            disabled={decisionBusy || !isTauri() || !decisionStatus?.runtime_feature}
             onclick={() => void installDecision(Boolean(decisionStatus?.model.installed))}
           >{decisionStatus?.model.installed ? "Reinstalla modello" : "Installa modello"}</button>
           <button
@@ -1180,8 +1177,8 @@
                 <strong>Aggiornamenti dell'applicazione</strong>
                 {#if updateInfo?.software_available && updateInfo.latest_version}
                   <p class="hint">
-                    Versione {updateInfo.latest_version} disponibile: il download sceglie il
-                    pacchetto per questo computer e apre l'installatore.
+                    Versione {updateInfo.latest_version} disponibile. Aggiornamento automatico
+                    sospeso: l'app non può ancora verificare la firma dell'installatore.
                   </p>
                 {:else if updateInfo}
                   <p class="hint">
@@ -1198,8 +1195,8 @@
                   onclick={() => void checkSoftwareUpdates()}
                 >{updateBusy ? "Controllo…" : "Controlla aggiornamenti"}</button>
                 {#if updateInfo?.software_available}
-                  <button class="btn btn--solid" onclick={() => void downloadSoftwareUpdate()}>
-                    Scarica {updateInfo.latest_version}
+                  <button class="btn btn--solid" onclick={() => void openReleases()}>
+                    Vedi versione su GitHub
                   </button>
                 {/if}
               </div>

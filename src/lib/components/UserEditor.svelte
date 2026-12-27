@@ -4,7 +4,7 @@
   import CaaEditor from "../editor/CaaEditor.svelte";
   import GlobalSymbolsChoice from "./GlobalSymbolsChoice.svelte";
   import OnlinePictogramChoices from "./OnlinePictogramChoices.svelte";
-  import { api, isTauri } from "../api";
+  import { api, isTauri, drivePath } from "../api";
   import { preparePanelPictogram, rankPanelPictograms, searchPanelPictograms } from "../pictogram-search";
   import { isExplicitContent } from "../content-filter";
   import { recordRecent } from "../recent";
@@ -768,7 +768,7 @@
     if (!path) {
       const picked = await saveDialog({
         title: "Salva il mio documento",
-        defaultPath: `${title || "i-miei-pensieri"}.caadoc`,
+        defaultPath: await drivePath(profile.id, `${title || "i-miei-pensieri"}.caadoc`),
         filters: [{ name: "Documento CAA Writer", extensions: ["caadoc"] }],
       });
       if (!picked) return;
