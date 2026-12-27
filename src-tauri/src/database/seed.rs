@@ -417,10 +417,27 @@ pub fn seed_core_pack(db: &mut Database, dictionary: &Path, pack_dir: &Path) -> 
     // con un simbolo esterno dipenderebbero da modifiche locali al pacchetto.
     for concept in &lexicon.concepts {
         if let Some(symbol_id) = &concept.symbol_ref {
-            tx.execute(
+            let linked = tx.execute(
                 "UPDATE symbols SET concept_id = ?1 WHERE id = ?2",
                 params![concept.id, symbol_id],
             )?;
+            // Il manifest può includere anche un simbolo automatico
+            // `arasaac.<concetto>` con un pittogramma ricercato per etichetta.
+            // Quando il lessico indica un simbolo preciso, quello deve
+            // prevalere: l'altro resta in libreria ma non viene più legato
+            // al concetto e non sostituisce la scelta esplicita.
+            if linked > 0 {
+                tx.execute(
+                    "UPDATE symbols SET concept_id = NULL
+                     WHERE pack_id = 'arasaac' AND concept_id = ?1
+                       AND id = ?2 AND id <> ?3",
+                    params![
+                        concept.id,
+                        format!("arasaac.{}", concept.id),
+                        symbol_id
+                    ],
+                )?;
+            }
         }
     }
 

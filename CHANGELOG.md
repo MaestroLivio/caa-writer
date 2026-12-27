@@ -4,6 +4,11 @@ Tutte le date sono in formato ISO (AAAA-MM-GG). Il progetto segue SemVer:
 `MAJOR` per cambi incompatibili del formato o delle preferenze, `MINOR` per
 funzionalità compatibili, `PATCH` per correzioni compatibili.
 
+## 0.19.2 — 2026-12-27
+
+- Corretto il collegamento dei concetti ai pittogrammi ARASAAC indicati esplicitamente dal lessico: con un catalogo appena generato il simbolo automatico poteva sostituirli. Ora il riferimento esplicito prevale e il manifest usa direttamente quell'identificativo.
+- Include ONNX Runtime e Horizon su Android a 64 bit introdotti nella 0.19.1.
+
 ## 0.19.1 — 2026-12-27
 
 - ONNX Runtime integrato nell'APK. Horizon è facoltativo su Android a 64 bit, con verifica del runtime prima del download e impostazioni dedicate per la memoria.

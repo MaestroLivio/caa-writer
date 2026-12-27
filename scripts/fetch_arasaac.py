@@ -205,7 +205,7 @@ def build_manifest(catalog: list[dict], mappings: list[dict]) -> dict:
         "pack": {
             "id": "arasaac",
             "name": "ARASAAC — pittogrammi",
-            "version": "2.0.0",
+            "version": "2.0.1",
             "description": (
                 f"Catalogo ARASAAC completo ({len(catalog)} pittogrammi italiani) e "
                 "pittogrammi dei concetti del lessico. PNG ufficiali incorporati in "
@@ -236,7 +236,14 @@ def concept_mappings() -> tuple[list[dict], list[str]]:
         concept_id = concept["id"]
         label = concept.get("label") or concept_id.split(".")[-1]
         try:
-            pictogram_id = search_pictogram(label)
+            pictogram_id = None
+            symbol_ref = concept.get("symbol_ref")
+            if isinstance(symbol_ref, str) and symbol_ref.startswith("arasaac.picto."):
+                suffix = symbol_ref[len("arasaac.picto."):]
+                if suffix.isdigit():
+                    pictogram_id = int(suffix)
+            if pictogram_id is None:
+                pictogram_id = search_pictogram(label)
             if pictogram_id is None:
                 pictogram_id = search_pictogram(
                     concept_id.split(".")[-1].replace("_", " ")
