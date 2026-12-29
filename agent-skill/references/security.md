@@ -30,8 +30,8 @@ vale per CLI, RPC e MCP.
 - I collegamenti simbolici vengono risolti e devono restare dentro la radice.
 - `project.list` non segue link simbolici e non esce dalla radice.
 - `project.create`/`save` non sovrascrivono per caso: serve `overwrite: true`.
-- `document.*` ed `element.*` accettano un percorso esplicito perché sono
-  operazioni documentali avanzate: usali con percorsi controllati dall'agente.
+- Per document.update ed element.* usa percorsi relativi ai progetti.
+  Non indirizzare i comandi di progetto agli originali della libreria.
 
 Per isolare test e automazioni usa sempre `--data-dir` e `--resources` dedicati:
 
@@ -79,7 +79,11 @@ Non eliminare le informazioni di licenza durante trasformazioni o esportazioni.
 
 - Non aggirare `confirm: true` con un default dell'agente.
 - Non dichiarare riuscita un'operazione di rete quando la rete manca.
-- Non affermare che la GUI è sincronizzata: in questa versione non esiste il
-  bridge e le modifiche ai file non ricaricano l'editor aperto.
+- Verifica il bridge tramite app.status e rileggi il file. Evita modifiche
+  simultanee della GUI e dell'agente sullo stesso documento.
+- Per gli originali usa la modalità dev solo su copie di lavoro. La revisione
+  di design_preview lega documento e proposta. Non sostituisce un backup
+  né un blocco tra processi. Un errore di anteprima può seguire un salvataggio.
+  Riapri prima di riprovare.
 - Non usare la modalità `admin` in un servizio esposto a input non fidato.
 - Non introdurre un tool di esecuzione comandi: l'API è tipizzata per scelta.

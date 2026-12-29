@@ -7,7 +7,7 @@
 
 use serde_json::{json, Value};
 
-pub const API_VERSION: &str = "1.0";
+pub const API_VERSION: &str = "1.3";
 
 #[derive(Debug, Clone, Copy)]
 pub struct Param {
@@ -277,7 +277,7 @@ pub const OPERATIONS: &[Operation] = &[
         mutating: true, destructive: false, idempotent: false,
         params: [
             PATH,
-            p("commands", "array", true, "Elenco di DocumentCommand tipizzati"),
+            p("commands", "array", true, "Elenco di DocumentCommand tipizzati (insert_component, update_grid_cell, apply_component, set_reading_order, set_guide_step, set_cut_zone)"),
             OUT,
         ]
     ),
@@ -533,25 +533,39 @@ pub const OPERATIONS: &[Operation] = &[
     ),
     op!(
         "library.search", "Cerca in biblioteca", "materiali", Some("library_search"),
-        "Ricerca per parola, categoria, pubblico e tipo di interazione.",
+        "Cerca per attività, famiglia, supporto e stampabilità. Ogni risultato include activity con famiglia, supporto, percorsi e correlati.",
         "Pagina di risultati con anteprime.",
         mutating: false, destructive: false, idempotent: true,
-        params: [p("query", "string", false, "Testo"), p("category", "string", false, "Categoria"), p("limit", "integer", false, "Default 24"), p("offset", "integer", false, "Default 0"), p("sort", "string", false, "Ordine")]
+        params: [p("query", "string", false, "Testo"), p("category", "string", false, "Categoria"),
+            p("family_id","string",false,"ID qualificato restituito in activity.family_id"),
+            p("support","string",false,"Tipo di supporto restituito in activity.support"),
+            p("printable","boolean",false,"Materiale stampabile"),
+            p("interactive","boolean",false,"Materiale interattivo"),
+            p("needs_symbols","boolean",false,"Usa pittogrammi"),
+            p("subcategory","string",false,"Sottocategoria"), p("audience","string",false,"Pubblico"),
+            p("source_type","string",false,"Origine"), p("limit", "integer", false, "Default 24"), p("offset", "integer", false, "Default 0"), p("sort", "string", false, "Ordine")]
     ),
     op!(
         "library.validate", "Valida biblioteca", "materiali", Some("library_validate"),
         "Controlli strutturali ed editoriali su tutti i documenti. Operazione lunga: preferisci un job.",
-        "Report con errori, avvisi e conteggi.",
+        "Report con totali, by_code, affected_pages, affected_positions e ID di documento, pagina, elemento e cella.",
         mutating: false, destructive: false, idempotent: true,
-        params: [p("only_pilots", "boolean", false, "Solo i piloti"), p("max_issues", "integer", false, "Default 80")]
+        params: [p("only_pilots", "boolean", false, "Solo i piloti"), p("max_issues", "integer", false, "Limita i dettagli, non i conteggi. Se omesso restituisce tutti i dettagli."), p("bundled", "boolean", false, "Solo originali inclusi, senza copie installate")]
     ),
     op!(
         "library.packages.status", "Stato dei pacchetti della libreria", "materiali", Some("library_packages_status"),
         "Per ogni pacchetto della libreria: versione installata, versione inclusa, versione pubblicata nel repository e stato (aggiornato o aggiornabile). Con check_remote il repository viene letto una volta; senza rete l'operazione riesce comunque e dichiara l'avviso.",
-        "Elenco dei pacchetti con versioni, stato, azione consigliata e avvisi.",
+        "Pacchetti con versioni, stato e avvisi. rollback contiene id, version e revision dell’ultimo aggiornamento annullabile.",
         mutating: false, destructive: false, idempotent: true,
         params: [p("check_remote", "boolean", false, "Legge il manifest pubblicato (richiede rete)")],
         example: "caa-cli call library.packages.status '{}'"
+    ),
+    op!(
+        "library.packages.rollback", "Annulla ultimo aggiornamento locale", "materiali", Some("library_packages_rollback"),
+        "Ripristina l’indice precedente nel profilo. Usa rollback.revision da library.packages.status e confirm true. Nessun file personale viene sostituito.",
+        "Pacchetto e versione annullata.",
+        mutating: true, destructive: true, idempotent: false,
+        params: [p("revision", "string", true, "Revisione attiva del profilo"), CONFIRM]
     ),
     op!(
         "library.update_package", "Aggiorna un pacchetto", "materiali", Some("library_update_package"),
@@ -604,39 +618,60 @@ pub const OPERATIONS: &[Operation] = &[
         params: [p("path", "string", true, "Percorso relativo alla libreria")]
     ),
     op!(
-        "dev.library.save", "Salva documento libreria (dev)", "sviluppo", Some("dev_library_save"),
-        "Salva un UniversalDocument in un percorso della libreria e aggiorna catalogo e anteprima. Distruttivo: richiede conferma.",
-        "Voce di catalogo aggiornata.",
-        mutating: true, destructive: true, idempotent: false,
-        params: [p("document", "object", true, "UniversalDocument completo"), p("path", "string", true, "Percorso relativo alla libreria"), CONFIRM]
-    ),
-    op!(
-        "dev.library.replace", "Sostituisci documento libreria (dev)", "sviluppo", Some("dev_library_replace"),
-        "Sostituisce un documento della libreria con un altro .caadoc scelto dal disco, mantenendo l'ID della voce. Distruttivo: richiede conferma.",
-        "Voce di catalogo aggiornata.",
-        mutating: true, destructive: true, idempotent: false,
-        params: [p("path", "string", true, "Percorso relativo alla libreria"), p("source", "string", true, "File .caadoc di origine"), CONFIRM]
-    ),
-    op!(
-        "dev.library.add", "Aggiungi documento libreria (dev)", "sviluppo", Some("dev_library_add"),
-        "Copia un .caadoc nella libreria, genera un ID univoco e lo aggiunge al catalogo. Richiede la modalità sviluppatore.",
-        "Voce di catalogo creata.",
-        mutating: true, destructive: false, idempotent: false,
+        "dev.library.design_preview", "Prova stile senza salvare", "sviluppo", Some("dev_library_design_preview"),
+        "Editor universale in debug. Restituisce before_svg, svg, changes, commands e revision senza scrivere. Supporta border_style. Rifiuta elementi bloccati o duplicati.",
+        "revision, changes, commands, before_svg, svg, saved.",
+        mutating: false, destructive: false, idempotent: true,
         params: [
-            p("source", "string", true, "File .caadoc di origine"),
-            p("folder", "string", true, "boards oppure templates"),
-            p("category_id", "string", true, "ID categoria"),
-            p("subcategory_id", "string", true, "ID sottocategoria"),
-            p("category_name", "string", false, "Nome categoria"),
-            p("subcategory_name", "string", false, "Nome sottocategoria")
+            p("path", "string", true, "Percorso relativo di un materiale a catalogo"),
+            p("page", "string", true, "ID pagina"),
+            p("ids", "array", true, "Da 1 a 500 ID di elementi della pagina"),
+            p("style", "object", true, "background, color, border_color (#RRGGBB o transparent), border_style (solid, dashed, dotted o stringa vuota), border_width, border_radius, padding_mm (0–20), font_size (1–40), bold, italic, underline")
         ]
     ),
     op!(
-        "dev.library.delete", "Elimina documento libreria (dev)", "sviluppo", Some("dev_library_delete"),
-        "Elimina un documento dalla libreria, dalla sua anteprima e dal catalogo. Distruttivo: richiede conferma.",
-        "Esito dell'eliminazione.",
+        "dev.library.design_apply", "Applica stile approvato", "sviluppo", Some("dev_library_design_apply"),
+        "Editor universale in debug. Richiede stessa proposta, revision da design_preview, admin e conferma. Rifiuta elementi bloccati o duplicati.",
+        "revision, changes, commands, before_svg, svg, saved.",
         mutating: true, destructive: true, idempotent: false,
-        params: [p("path", "string", true, "Percorso relativo alla libreria"), CONFIRM]
+        params: [
+            p("path", "string", true, "Percorso relativo di un materiale a catalogo"),
+            p("page", "string", true, "ID pagina"),
+            p("ids", "array", true, "Da 1 a 500 ID di elementi della pagina"),
+            p("style", "object", true, "background, color, border_color (#RRGGBB o transparent), border_style (solid, dashed, dotted o stringa vuota), border_width, border_radius, padding_mm (0–20), font_size (1–40), bold, italic, underline"), p("revision", "string", true, "Identificatore ricevuto da design_preview"), CONFIRM
+        ]
+    ),
+    op!(
+        "dev.library.propose", "Esamina modifica", "sviluppo", Some("dev_library_propose"),
+        "Editor universale. Simula add, replace, edit, retire, restore, batch con edits (1–50 edit distinti), edition con version numerica crescente ed edits su tutti i materiali attivi già esaminati (massimo 500, riepilogo senza SVG) o package con package_id e command. La bozza v3 supporta inspect, audit, audit_rights (all_packages opzionale), review_asset (record con document_id, asset, sha256, note, evidence o null), set_package_info, reorder_path, set_path, set_membership, link_variant, set_cover_page, set_attribution, set_alias e set_dependency.",
+        "Revisione, pagine SVG e avvisi oppure bozza di pacchetto e blocchi di distribuzione.",
+        mutating: false, destructive: false, idempotent: true,
+        params: [p("change", "object", true, "op e path relativo per retire/restore, edit aggiunge commands (insert_component, update_grid_cell, apply_component, set_reading_order, set_guide_step, set_cut_zone), replace aggiunge source. add usa source, folder, category_id e subcategory_id.")]
+    ),
+    op!(
+        "dev.library.commit", "Applica modifica verificata", "sviluppo", Some("dev_library_commit"),
+        "Ricalcola la proposta sotto blocco e verifica la revisione prima di applicare.",
+        "Voce di catalogo.",
+        mutating: true, destructive: true, idempotent: false,
+        params: [p("change", "object", true, "Proposta identica a dev.library.propose"), p("revision", "string", true, "Revisione ricevuta"), CONFIRM]
+    ),
+    op!(
+        "dev.library.history", "Cronologia libreria", "sviluppo", Some("dev_library_history"),
+        "Elenca le revisioni attive dalla più recente e i percorsi modificati.",
+        "revision e entries.", mutating: false, destructive: false, idempotent: true, params: []
+    ),
+    op!(
+        "dev.library.rollback", "Ripristina revisione", "sviluppo", Some("dev_library_rollback"),
+        "Annulla le modifiche fino a target incluso e conserva il nuovo ripristino in cronologia.",
+        "Nuova revisione.", mutating: true, destructive: true, idempotent: false,
+        params: [p("revision", "string", true, "Revisione attiva"), p("target", "string", true, "Prima operazione da annullare, comprese le successive"), CONFIRM]
+    ),
+    op!(
+        "dev.library.retired", "Materiali ritirati", "sviluppo", Some("dev_library_retired"),
+        "Elenca le voci ripristinabili.",
+        "Elenco di voci.",
+        mutating: false, destructive: false, idempotent: true,
+        params: []
     ),
     op!(
         "prompt.interpret", "Interpreta prompt", "materiali", Some("prompt_interpret"),
@@ -1063,7 +1098,15 @@ fn param_schema(param: &Param) -> Value {
         schema["enum"] = json!(param.enum_values);
     }
     if param.kind == "array" {
-        schema["items"] = json!({"type": "string"});
+        schema["items"] = match param.name {
+            "commands" => json!({
+                "type": "object", "required": ["op"],
+                "properties": {"op": {"type": "string", "description": "DocumentCommand in snake_case, es. set_style"}}
+            }),
+            "operations" => json!({"type": "object", "required": ["type"]}),
+            "entries" => json!({"type": "object"}),
+            _ => json!({"type": "string"}),
+        };
     }
     schema
 }
@@ -1075,6 +1118,14 @@ pub fn input_schema(operation: &Operation) -> Value {
         properties.insert(param.name.to_string(), param_schema(param));
         if param.required {
             required.push(json!(param.name));
+        }
+    }
+    if matches!(operation.name, "dev.library.design_preview" | "dev.library.design_apply") {
+        properties.insert("style".into(), crate::dev_design::style_schema());
+        if let Some(ids) = properties.get_mut("ids") {
+            ids["minItems"] = json!(1);
+            ids["maxItems"] = json!(500);
+            ids["uniqueItems"] = json!(true);
         }
     }
     json!({
@@ -1258,6 +1309,22 @@ mod tests {
                 tool["name"]
             );
         }
+    }
+
+    #[test]
+    fn editor_commands_are_objects_and_style_targets_are_strings() {
+        let update = input_schema(find("document.update").unwrap());
+        let commands = &update["properties"]["commands"]["items"];
+        assert_eq!(commands["type"], "object");
+        assert_eq!(commands["required"][0], "op");
+        let preview = input_schema(find("dev.library.design_preview").unwrap());
+        assert_eq!(preview["properties"]["ids"]["items"]["type"], "string");
+        assert_eq!(preview["properties"]["ids"]["uniqueItems"], true);
+        let style = &preview["properties"]["style"];
+        assert_eq!(style["additionalProperties"], false);
+        assert_eq!(style["properties"]["border_width"]["maximum"], 20.0);
+        assert_eq!(style["properties"]["border_style"]["enum"][2], "dashed");
+        assert_eq!(style, &input_schema(find("dev.library.design_apply").unwrap())["properties"]["style"]);
     }
 
     #[test]

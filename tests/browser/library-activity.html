@@ -1,0 +1,31 @@
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<div id="panel"></div>
+<script type="module">
+import {mount,unmount} from "svelte";
+import "../../src/app.css";
+import LibraryBrowser from "../../src/lib/components/LibraryBrowser.svelte";
+let view;
+const target=document.getElementById("panel");
+const {items}=await window.catalog();
+const sample = items[0];
+window.__TAURI_INTERNALS__={invoke:async(cmd,args)=>{
+  if(cmd==="library_catalog")return {total:48,categories:[{id:"agende",name:"Agende e organizzazione visiva",count:48,subcategories:[]}]};
+  if(cmd==="library_packages_status")return {packages:[{id:"agende",name:"Agende",documents:48,bundled_version:"2026.11"}],outdated:0};
+  if(cmd==="library_package_outline")return {id:"agende",version:"2026.11",name:"Agende",documents:4,pages:7,subcategories:[["Routine",4]],documents_detail:items};
+  if(cmd==="library_by_ids")return items.filter(item=>args.ids.includes(item.id));
+  if(cmd==="universal_open")return {document:{page:{size:"A4",orientation:"portrait"},locale:"it",licenses:[]}};
+  if(cmd==="library_search"){
+    const q=args.query;
+    if(q.family_id)return {items:items.slice(0,2),total:2,offset:0,limit:24};
+    if(q.query==="nessuno"&&q.printable)return {items:[],total:0,offset:0,limit:24};
+    if(q.query)return {items,total:4,offset:0,limit:24};
+    return {items:Array.from({length:24},(_,i)=>({...sample,title:"Attività "+(i+q.offset),id:"test"+(i+q.offset),preview_svg:null,activity:null})),total:48,limit:24,offset:q.offset};
+  }
+  throw Error(cmd);
+}};
+window.start=()=>{view=mount(LibraryBrowser,{target,props:{
+  profileId:"qa",onOpen:async(id,type,readOnly)=>{window.opened={id,readOnly};await unmount(view);window.start()},
+  onClose:()=>{},onCopy:()=>{}
+}})};
+start();
+</script>

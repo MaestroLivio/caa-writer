@@ -3945,9 +3945,21 @@ html[data-uppercase="true"] body * {
   cursor: pointer;
 }
 
-.elem-theme:hover {
-  border-color: var(--accent);
-  background: var(--accent-soft);
+.elem-theme, .elem-share summary {
+  min-height: 44px;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+
+.elem-share summary {
+  padding-block: 12px;
+  cursor: pointer;
+}
+
+.elem-theme:disabled { opacity: .6; cursor: default; }
+.elem-theme:not(:disabled):hover, .elem-theme:focus-visible, .elem-share summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .elem-layer-list {

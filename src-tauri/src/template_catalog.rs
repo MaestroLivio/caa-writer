@@ -711,6 +711,10 @@ pub fn classify(entry: &LibraryEntry) -> Classification {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CatalogQuery {
     #[serde(default)]
+    pub family_id: Option<String>,
+    #[serde(default)]
+    pub support: Option<String>,
+    #[serde(default)]
     pub query: Option<String>,
     #[serde(default)]
     pub category: Option<String>,
@@ -734,8 +738,38 @@ pub struct CatalogQuery {
     pub limit: Option<usize>,
 }
 
+/// Metadati di consultazione. Nessuna modifica al documento o alla tassonomia.
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct Activity {
+    pub family_id: Option<String>,
+    pub label: String,
+    pub support: Option<String>,
+    pub paths: Vec<String>,
+    pub related: Vec<String>,
+    pub editorial: bool,
+}
+
+impl Activity {
+    pub(crate) fn from_entry(entry: &LibraryEntry) -> Self {
+        let mut activity = Self { label: entry.title.clone(), ..Default::default() };
+        if let Some((name, variant)) = entry.title.rsplit_once(": ") {
+            let mode = normalized(variant.trim());
+            if matches!(mode.as_str(), "checklist" | "sequenza verticale" | "sequenza lineare" | "striscia orizzontale") {
+                let key = normalized(name).split_whitespace().collect::<Vec<_>>().join("-");
+                if !key.is_empty() {
+                    activity.label = name.trim().to_string();
+                    activity.family_id = Some(format!("{}:{}",entry.category_id,key));
+                    activity.support = Some(mode);
+                }
+            }
+        }
+        activity
+    }
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct CatalogItem {
+    pub activity: Activity,
     #[serde(flatten)]
     pub entry: LibraryEntry,
     pub classification: Classification,
@@ -833,7 +867,7 @@ fn score(entry: &LibraryEntry, classification: &Classification, query: &str) -> 
     }
     let mut terms: Vec<String> = normalized_query
         .split_whitespace()
-        .filter(|term| term.chars().count() >= 2)
+        .filter(|term| term.chars().count() >= 2 && !matches!(*term, "lo" | "la" | "il" | "le" | "gli" | "un" | "una" | "di" | "per" | "con"))
         .map(str::to_string)
         .collect();
     if terms.is_empty() {
@@ -954,6 +988,15 @@ fn subcategory_id_ref(id: &str) -> &'static str {
 }
 
 pub fn search(manifest: &LibraryManifest, query: &CatalogQuery) -> CatalogPage {
+    indexed_search(manifest,query,&BTreeMap::new())
+}
+
+pub fn search_local(resources:&Path, manifest:&LibraryManifest, query:&CatalogQuery) -> Result<CatalogPage,String> {
+    let index=crate::dev_library::package::activity_index(resources)?;
+    Ok(indexed_search(manifest,query,&index))
+}
+
+fn indexed_search(manifest:&LibraryManifest, query:&CatalogQuery, index:&BTreeMap<String, Activity>) -> CatalogPage {
     let offset = query.offset.unwrap_or(0);
     let limit = query.limit.unwrap_or(24).clamp(1, 60);
     let mut items: Vec<(i32, CatalogItem)> = Vec::new();
@@ -1002,15 +1045,24 @@ pub fn search(manifest: &LibraryManifest, query: &CatalogQuery) -> CatalogPage {
                 continue;
             }
         }
-        let value = score(
-            entry,
-            &classification,
-            query.query.as_deref().unwrap_or("").trim(),
-        );
+        let activity = index.get(&entry.id).cloned().unwrap_or_else(||Activity::from_entry(entry));
+        if query.family_id.as_ref().is_some_and(|id|!id.is_empty() && Some(id)!=activity.family_id.as_ref())
+            || query.support.as_ref().is_some_and(|support|!support.is_empty() && Some(normalized(support))!=activity.support.as_deref().map(normalized)) {
+            continue;
+        }
+        let text=query.query.as_deref().unwrap_or("").trim();
+        let mut value = score(entry,&classification,text);
+        if !text.is_empty() {
+            let needle=normalized(text);
+            if normalized(&activity.label)==needle {value+=100;}
+            if activity.paths.iter().any(|label|normalized(label).contains(&needle)){value+=80;}
+            if activity.support.as_ref().is_some_and(|s|normalized(s).contains(&needle)){value+=10;}
+        }
         if query.query.as_deref().unwrap_or("").trim().is_empty() || value > 0 {
             items.push((
                 value,
                 CatalogItem {
+                    activity,
                     entry: entry.clone(),
                     classification,
                     preview_svg: None,
@@ -1036,12 +1088,23 @@ pub fn search(manifest: &LibraryManifest, query: &CatalogQuery) -> CatalogPage {
         }),
     }
     let total = items.len();
-    let items: Vec<CatalogItem> = items
+    let mut items: Vec<CatalogItem> = items
         .into_iter()
         .skip(offset)
         .take(limit)
         .map(|(_, item)| item)
         .collect();
+    // Correlati v2 per argomento, distinti dalle varianti esplicite della bozza.
+    for item in &mut items {
+        if item.activity.family_id.is_none() || item.activity.editorial {continue;}
+        let label=normalized(&item.activity.label);
+        let Some(topic)=label.split_whitespace().last().filter(|t|t.chars().count()>=5) else {continue};
+        item.activity.related=manifest.entries.iter().filter(|e|{
+            e.category_id==item.entry.category_id && e.id!=item.entry.id &&
+            normalized(&e.title).split(|c:char|!c.is_alphanumeric()).any(|term|term==topic) &&
+            Activity::from_entry(e).family_id!=item.activity.family_id
+        }).take(8).map(|e|e.id.clone()).collect();
+    }
     CatalogPage {
         total,
         offset,
@@ -1059,6 +1122,7 @@ pub fn by_ids(manifest: &LibraryManifest, ids: &[String]) -> Vec<CatalogItem> {
     for id in ids {
         if let Some(entry) = manifest.entries.iter().find(|entry| &entry.id == id) {
             items.push(CatalogItem {
+                activity: Activity::from_entry(entry),
                 entry: entry.clone(),
                 classification: classify(entry),
                 preview_svg: None,
@@ -1193,6 +1257,27 @@ mod tests {
         );
         assert_eq!(page.items.len(), 1);
         assert_eq!(page.items[0].entry.id, "story");
+    }
+
+    #[test]
+    fn activity_support_and_printable_are_independent() {
+        let mut m=LibraryManifest::default();
+        for (id,title) in [("a","Preparare lo zaino: checklist"),("b","Preparare lo zaino: sequenza verticale"),("c","Preparo lo zaino")] {
+            let mut e=entry(id,title,"Agende","Routine");
+            e.category_id="agende".into();
+            e.printable=true;
+            m.entries.push(e);
+        }
+        let mut query=CatalogQuery{query:Some("preparare lo zaino".into()),printable:Some(true),..Default::default()};
+        let result=search(&m,&query);
+        assert_eq!(result.total,3);
+        assert_eq!(result.items[0].activity.related,vec!["c"]);
+        query.family_id=Some("agende:preparare-lo-zaino".into());
+        assert_eq!(search(&m,&query).total,2);
+        query.support=Some("Checklist".into());
+        assert_eq!(search(&m,&query).items[0].entry.id,"a");
+        query.printable=Some(false);
+        assert_eq!(search(&m,&query).total,0);
     }
 
     #[test]

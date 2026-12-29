@@ -1216,6 +1216,7 @@ pub fn build_all(
     }
     packages.sort_by(|a, b| a.id.cmp(&b.id));
     let manifest = LibraryManifest {
+        retired: Vec::new(),
         version: 2,
         generated_at,
         entries,

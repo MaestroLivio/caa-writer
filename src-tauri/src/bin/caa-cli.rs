@@ -22,6 +22,9 @@ use caa_writer_lib::universal_build;
     about = "CAA Writer headless: motore CAA pilotabile da JSON"
 )]
 struct Cli {
+    /// Usa la libreria di sviluppo locale (solo debug, senza bridge).
+    #[arg(long)]
+    dev_library: bool,
     /// Cartella dati (default: quella dell'app, oppure CAA_WRITER_DATA_DIR).
     #[arg(long, global = true)]
     data_dir: Option<PathBuf>,
@@ -231,6 +234,12 @@ enum LibraryAction {
         audience: Option<String>,
         #[arg(long)]
         interactive: bool,
+        #[arg(long)]
+        family_id: Option<String>,
+        #[arg(long)]
+        support: Option<String>,
+        #[arg(long)]
+        printable: bool,
         #[arg(long, default_value = "rilevanza")]
         sort: String,
         #[arg(long, default_value_t = 24)]
@@ -407,6 +416,34 @@ enum TemplateAction {
         #[arg(long, default_value = "resources/library")]
         out: PathBuf,
     },
+}
+
+/// I sottocomandi storici lavorano su file espliciti, fuori dal dispatch RPC.
+/// Validare anche le modifiche in-place e le cartelle di rendering.
+fn direct_destination(command: &Command) -> Option<&Path> {
+    match command {
+        Command::Document { action: DocumentAction::Create { out, .. }
+            | DocumentAction::Render { out, .. }
+            | DocumentAction::Export { out, .. }
+            | DocumentAction::Migrate { out, .. } }
+        | Command::Board { action: BoardAction::Create { out, .. } }
+        | Command::Story { action: StoryAction::Create { out, .. }
+            | StoryAction::Package { out, .. }
+            | StoryAction::Render { out, .. } }
+        | Command::Template { action: TemplateAction::Build { out, .. }
+            | TemplateAction::Preview { out, .. }
+            | TemplateAction::Package { out, .. }
+            | TemplateAction::BuildAll { out, .. } } => Some(out),
+        Command::Document { action: DocumentAction::Apply { file, out, .. } }
+        | Command::Board { action: BoardAction::Link { file, out, .. } }
+        | Command::Page { action: PageAction::Add { file, out, .. }
+            | PageAction::Remove { file, out, .. }
+            | PageAction::Reorder { file, out, .. } }
+        | Command::Element { action: ElementAction::Add { file, out, .. }
+            | ElementAction::Update { file, out, .. }
+            | ElementAction::Remove { file, out, .. } } => Some(out.as_deref().unwrap_or(file)),
+        _ => None,
+    }
 }
 
 fn engine_for(cli: &Cli) -> Result<Engine, String> {
@@ -631,7 +668,7 @@ fn main() {
             std::process::exit(1);
         }
     };
-    let bridge = if cli.no_bridge {
+    let bridge = if cli.no_bridge || cli.dev_library {
         None
     } else {
         caa_writer_lib::automation::bridge::BridgeClient::discover(
@@ -643,6 +680,21 @@ fn main() {
         |engine: &Engine, method: &str, params: &Value, options: DispatchOptions| {
             caa_writer_lib::automation::bridge::execute(engine, bridge.as_ref(), method, params, options)
         };
+    if let Some(target) = direct_destination(&cli.command) {
+        let check = caa_writer_lib::dev_library::check_output(&engine.paths.resources_dir, target);
+        if let Err(message) = check {
+            output(Err(message), cli.compact);
+            return;
+        }
+        if access == AccessMode::Read {
+            output(Err("Scrittura rifiutata in modalità read".into()), cli.compact);
+            return;
+        }
+        if cli.dry_run {
+            output(Ok(json!({"dry_run":true, "would_execute":true, "path":target})), cli.compact);
+            return;
+        }
+    }
     match cli.command {
         Command::Info => output(
             dispatch_with_options(&engine, "info", &json!({}), options),
@@ -953,12 +1005,12 @@ fn main() {
                         category,
                         subcategory,
                         audience,
-                        interactive,
+                        interactive, family_id, support, printable,
                         sort,
                         limit,
                         offset,
                     } => {
-                        let manifest = caa_writer_lib::universal::load_effective_manifest(
+                        let manifest = caa_writer_lib::packages::filtered_manifest(
                             &engine.paths.resources_dir,
                             &engine.paths.data_dir,
                         );
@@ -968,7 +1020,7 @@ fn main() {
                             subcategory,
                             audience,
                             interactive: if interactive { Some(true) } else { None },
-                            printable: None,
+                            family_id, support, printable: printable.then_some(true),
                             needs_symbols: None,
                             source_type: None,
                             sort: Some(sort),
@@ -976,7 +1028,7 @@ fn main() {
                             limit: Some(limit),
                         };
                         let mut page =
-                            caa_writer_lib::template_catalog::search(&manifest, &request);
+                            caa_writer_lib::template_catalog::search_local(&engine.paths.resources_dir, &manifest, &request)?;
                         for item in &mut page.items {
                             item.preview_svg = caa_writer_lib::template_catalog::preview_svg(
                                 &engine.paths.resources_dir,
@@ -994,44 +1046,14 @@ fn main() {
                             &engine.paths.resources_dir,
                             &engine.paths.data_dir,
                         );
-                        let mut report = caa_writer_lib::library_quality::validate_manifest(
+                        let report = caa_writer_lib::library_quality::scan(
                             &engine.paths.resources_dir,
                             &engine.paths.data_dir,
-                            &manifest,
+                            manifest,
+                            only_pilots,
+                            max_issues,
                         );
-                        if only_pilots {
-                            report.issues.retain(|issue| issue.document_id.starts_with("pilota_"));
-                            report.documents = manifest
-                                .entries
-                                .iter()
-                                .filter(|entry| entry.id.starts_with("pilota_"))
-                                .count();
-                            report.errors = report
-                                .issues
-                                .iter()
-                                .filter(|issue| issue.severity == "errore")
-                                .count();
-                            report.warnings = report
-                                .issues
-                                .iter()
-                                .filter(|issue| issue.severity == "avviso")
-                                .count();
-                            let with_issues: std::collections::HashSet<&str> = report
-                                .issues
-                                .iter()
-                                .map(|issue| issue.document_id.as_str())
-                                .collect();
-                            report.valid = report.documents.saturating_sub(with_issues.len());
-                            report.by_category.clear();
-                        }
-                        let total_issues = report.issues.len();
-                        report.issues.truncate(max_issues);
-                        let mut value =
-                            serde_json::to_value(report).map_err(|e| e.to_string())?;
-                        if let Some(object) = value.as_object_mut() {
-                            object.insert("issues_total".to_string(), json!(total_issues));
-                        }
-                        Ok(value)
+                        serde_json::to_value(report).map_err(|e| e.to_string())
                     }
                 }
             })(),

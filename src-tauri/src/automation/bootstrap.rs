@@ -82,6 +82,8 @@ pub fn build_engine(
 ) -> Result<Engine, String> {
     let resources = resolve_resources(resources)?;
     let data_dir = data_dir.unwrap_or_else(default_data_dir);
+    crate::dev_library::check_output(&resources, &data_dir)?;
+    crate::dev_library::check_output(&resources, &data_dir.join("library"))?;
     let paths = AppPaths::new(data_dir, resources);
     Engine::new(paths)
 }

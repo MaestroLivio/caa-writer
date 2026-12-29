@@ -4,6 +4,14 @@ Tutte le date sono in formato ISO (AAAA-MM-GG). Il progetto segue SemVer:
 `MAJOR` per cambi incompatibili del formato o delle preferenze, `MINOR` per
 funzionalità compatibili, `PATCH` per correzioni compatibili.
 
+## 0.20.0 — 2026-12-29
+
+- Aggiornati tutti i 350 materiali dei nove pacchetti tramite l’Editor Universale.
+- Aggiunti percorsi di lettura, checklist reversibili, controlli per il ritaglio e navigazione da tastiera.
+- Introdotti aggiornamenti locali per pacchetto con controllo di integrità, ripristino e protezione delle copie personali.
+- Allineati gli strumenti di redazione, la CLI, il server MCP e la skill. Le operazioni editoriali sono riservate alle build di sviluppo.
+- Restano da verificare alcune attribuzioni, la stampa fisica e l’uso assistito. Vedi le note della versione.
+
 ## 0.19.2 — 2026-12-27
 
 - Corretto il collegamento dei concetti ai pittogrammi ARASAAC indicati esplicitamente dal lessico: con un catalogo appena generato il simbolo automatico poteva sostituirli. Ora il riferimento esplicito prevale e il manifest usa direttamente quell'identificativo.

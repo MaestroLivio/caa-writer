@@ -1282,6 +1282,7 @@ fn render_document(document: &UniversalDocument) -> Result<RenderedDocument, Str
                 page.title
             ));
         }
+        editor_tools::cut_warnings(&rendered, page_w, page_h, &mut warnings);
         pages.push(RenderedPage {
             id: page.id.clone(),
             title: page.title.clone(),
@@ -1552,6 +1553,12 @@ pub enum DocumentCommand {
         #[serde(default)]
         h_mm: Option<f32>,
     },
+    InsertComponent(editor_tools::Insert),
+    UpdateGridCell { page: String, id: String, cell_id: String, text: Option<String>, spoken_text: Option<String> },
+    SetReadingOrder { page: String, id: String, order: u16 },
+    SetGuideStep { page: String, id: String, step: String },
+    SetCutZone { page: String, id: String, enabled: bool },
+    ApplyComponent { page: String, id: String, preset: String },
     UpdateGrid {
         page: String,
         id: String,
@@ -1619,6 +1626,9 @@ pub struct ApplyResult {
     pub rendered: RenderedDocument,
     pub changed: usize,
 }
+
+#[path = "editor_tools.rs"]
+mod editor_tools;
 
 pub fn apply_transaction(
     document: &UniversalDocument,
@@ -1733,8 +1743,16 @@ pub fn apply_command(document: &mut UniversalDocument, command: &DocumentCommand
                 serde_json::to_value(&*document).map_err(|e| e.to_string())?,
                 patch,
             )?;
-            *document = serde_json::from_value(merged)
+            let candidate: UniversalDocument = serde_json::from_value(merged)
                 .map_err(|e| format!("documento non valido: {e}"))?;
+            for page in &document.pages {
+                if let Some(next) = candidate.page(&page.id) {
+                    editor_tools::check_grids(page, next)?;
+                } else if page.elements.iter().any(|e| e.grid.is_some()) {
+                    return Err("Per rimuovere una pagina con griglie usa remove_page".into());
+                }
+            }
+            *document = candidate;
             // L'identificativo non cambia con una modifica di contenuto.
             document.id = current_id;
         }
@@ -1746,7 +1764,9 @@ pub fn apply_command(document: &mut UniversalDocument, command: &DocumentCommand
                 serde_json::to_value(&*page).map_err(|e| e.to_string())?,
                 patch,
             )?;
-            *page = serde_json::from_value(merged).map_err(|e| format!("pagina non valida: {e}"))?;
+            let candidate = serde_json::from_value(merged).map_err(|e| format!("pagina non valida: {e}"))?;
+            editor_tools::check_grids(page, &candidate)?;
+            *page = candidate;
         }
         DocumentCommand::AddElement {
             page,
@@ -1784,8 +1804,10 @@ pub fn apply_command(document: &mut UniversalDocument, command: &DocumentCommand
                 serde_json::to_value(&*element).map_err(|e| e.to_string())?,
                 patch,
             )?;
-            *element = serde_json::from_value(merged).map_err(|e| format!("elemento non valido: {e}"))?;
-            element.id = id.clone();
+            let mut candidate: UniversalElement = serde_json::from_value(merged).map_err(|e| format!("elemento non valido: {e}"))?;
+            candidate.id = id.clone();
+            editor_tools::check_grid(element, Some(&candidate))?;
+            *element = candidate;
         }
         DocumentCommand::RemoveElement { page, id } => {
             let target = document
@@ -1965,6 +1987,17 @@ pub fn apply_command(document: &mut UniversalDocument, command: &DocumentCommand
                 ..UniversalElement::default()
             });
         }
+        DocumentCommand::InsertComponent(spec) => editor_tools::insert(document, spec)?,
+        DocumentCommand::UpdateGridCell {page,id,cell_id,text,spoken_text} =>
+            editor_tools::cell(element_mut(document,page,id)?,cell_id,text,spoken_text)?,
+        DocumentCommand::SetReadingOrder {page,id,order} =>
+            editor_tools::annotate(element_mut(document,page,id)?,"reading_order",if *order==0 {Value::Null} else {serde_json::json!(order)})?,
+        DocumentCommand::SetGuideStep {page,id,step} =>
+            editor_tools::annotate(element_mut(document,page,id)?,"guide_step",if step.trim().is_empty(){Value::Null}else{Value::String(step.trim().into())})?,
+        DocumentCommand::SetCutZone {page,id,enabled} =>
+            editor_tools::annotate(element_mut(document,page,id)?,"cut_zone",if *enabled {Value::Bool(true)}else{Value::Null})?,
+        DocumentCommand::ApplyComponent {page,id,preset} =>
+            editor_tools::component(element_mut(document,page,id)?,preset)?,
         DocumentCommand::UpdateGrid {
             page,
             id,
@@ -1974,21 +2007,18 @@ pub fn apply_command(document: &mut UniversalDocument, command: &DocumentCommand
             cells,
         } => {
             let element = element_mut(document, page, id)?;
-            let grid = element
+            let grid = editor_tools::editable(element)?
                 .grid
                 .as_mut()
                 .ok_or_else(|| format!("{id} non è una griglia"))?;
-            if let Some(columns) = columns {
-                if *columns == 0 || *columns > 20 {
-                    return Err("colonne della griglia fuori intervallo".to_string());
-                }
-                grid.columns = *columns;
+            let dims = (columns.unwrap_or(grid.columns), rows.unwrap_or(grid.rows));
+            if dims != (grid.columns,grid.rows) {
+                if cells.is_some() { return Err("Separare ridimensionamento e modifica celle".into()); }
+                editor_tools::resize(grid,id,dims.0,dims.1)?;
             }
-            if let Some(rows) = rows {
-                if *rows == 0 || *rows > 40 {
-                    return Err("righe della griglia fuori intervallo".to_string());
-                }
-                grid.rows = *rows;
+            if cells.is_none() {
+                if let Some(gap) = gap_mm { grid.gap_mm = *gap; }
+                return Ok(());
             }
             if let Some(gap) = gap_mm {
                 grid.gap_mm = *gap;
@@ -1998,6 +2028,7 @@ pub fn apply_command(document: &mut UniversalDocument, command: &DocumentCommand
                 if cells.len() > capacity {
                     return Err("più celle dello spazio disponibile".to_string());
                 }
+                editor_tools::check_cells(grid, Some(cells), false)?;
                 grid.cells = cells.clone();
             }
             // Ridimensionare la griglia non deve lasciare celle fantasma né
@@ -2073,7 +2104,7 @@ pub fn apply_command(document: &mut UniversalDocument, command: &DocumentCommand
             direction,
         } => {
             let element = element_mut(document, page, id)?;
-            let grid = element
+            let grid = editor_tools::editable(element)?
                 .grid
                 .as_mut()
                 .ok_or_else(|| format!("{id} non è una griglia"))?;
@@ -2085,6 +2116,7 @@ pub fn apply_command(document: &mut UniversalDocument, command: &DocumentCommand
                 .ok_or_else(|| format!("cella inesistente: {cell_id}"))?;
             let (row, column, row_span, column_span) = {
                 let cell = &grid.cells[position];
+                if editor_tools::locked(cell) { return Err("Cella protetta".into()); }
                 (cell.row, cell.column, cell.row_span.max(1), cell.column_span.max(1))
             };
             let (target_row, target_column) = match direction.as_str() {
@@ -2102,6 +2134,9 @@ pub fn apply_command(document: &mut UniversalDocument, command: &DocumentCommand
             else {
                 return Err("cella vicina non trovata".to_string());
             };
+            if !editor_tools::removable(target) {
+                return Err("La fusione cancellerebbe una cella compilata o protetta".into());
+            }
             let target_id = target.id.clone();
             let target_row_span = target.row_span.max(1);
             let target_column_span = target.column_span.max(1);
@@ -2124,7 +2159,7 @@ pub fn apply_command(document: &mut UniversalDocument, command: &DocumentCommand
             cell_id,
         } => {
             let element = element_mut(document, page, id)?;
-            let grid = element
+            let grid = editor_tools::editable(element)?
                 .grid
                 .as_mut()
                 .ok_or_else(|| format!("{id} non è una griglia"))?;
@@ -2135,6 +2170,7 @@ pub fn apply_command(document: &mut UniversalDocument, command: &DocumentCommand
                 .position(|cell| &cell.id == cell_id)
                 .ok_or_else(|| format!("cella inesistente: {cell_id}"))?;
             let cell = &grid.cells[position];
+            if editor_tools::locked(cell) { return Err("Cella protetta".into()); }
             if cell.row_span <= 1 && cell.column_span <= 1 {
                 return Err("la cella non è unita".to_string());
             }
@@ -3314,6 +3350,9 @@ pub fn render_page_svg(page: &RenderedPage) -> String {
             out.push_str(&render_element_svg(element));
         }
     }
+    for el in page.elements.iter().filter(|e| editor_tools::cut(e)) {
+        out.push_str(&editor_tools::cut_marks(el));
+    }
     out.push_str("</svg>");
     out
 }
@@ -3518,6 +3557,8 @@ pub struct LibraryPackage {
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct LibraryManifest {
+    #[serde(default, skip_serializing_if="Vec::is_empty")]
+    pub retired: Vec<LibraryEntry>,
     #[serde(default)]
     pub version: u32,
     #[serde(default)]
@@ -3658,6 +3699,31 @@ pub fn load_effective_manifest(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn editor_tools_atomic() {
+        let doc = sample();
+        let commands: Vec<DocumentCommand> = serde_json::from_value(serde_json::json!([
+            {"op":"update_grid_cell","page":"home","id":"grid-1","cell_id":"c1","spoken_text":"Apri"},
+            {"op":"apply_component","page":"home","id":"grid-1","preset":"step"},
+            {"op":"set_guide_step","page":"home","id":"grid-1","step":"Scegli"},
+            {"op":"set_reading_order","page":"home","id":"grid-1","order":2},
+            {"op":"set_cut_zone","page":"home","id":"grid-1","enabled":true}
+        ])).unwrap();
+        let mut next=apply_transaction(&doc,&commands).unwrap().document;
+        let el=element_mut(&mut next,"home","grid-1").unwrap();
+        assert_eq!(el.metadata["reading_order"],2);
+        assert_eq!(el.metadata["component"]["revision"],1);
+        assert_eq!(el.metadata["guide_step"],"Scegli");
+        assert_eq!(el.metadata["cut_zone"],true);
+        let grid=el.grid.as_mut().unwrap();
+        assert_eq!(grid.cells[0].spoken_text,"Apri");
+        assert!(grid.cells[0].action.is_some());
+        grid.cells[1].column=1;
+        assert!(editor_tools::resize(grid,"grid-1",1,2).is_err());
+        el.locked=true;
+        for cmd in commands { assert!(apply_transaction(&next,&[cmd]).is_err()); }
+    }
 
     fn sample() -> UniversalDocument {
         let mut document = build_document("doc-1", "Prova", "mixed", "A4", "portrait");

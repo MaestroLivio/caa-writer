@@ -1,0 +1,19 @@
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><div id="preview" style="max-width:260px"></div>
+<script type="module">
+import {mount,unmount} from "svelte";
+import "../../src/app.css";
+import SymbolReview from "../../src/lib/components/SymbolReview.svelte";
+let view;
+window.calls=[];window.applied=[];
+window.__TAURI_INTERNALS__={invoke:async(cmd,args)=>{
+ calls.push(cmd)
+ if(cmd!=="search_symbols") throw Error(cmd)
+ if(args.query==="slow")await new Promise(r=>setTimeout(r,350))
+ return {items:args.query==="none"?[]:[{symbol_id:"sample.1",label:"Esercizio",meaning:"Lavoro di prova",pack_id:"sample",pack_name:"Esempi",license:"CC0",author:"Prova",svg:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle fill="navy" cx="50" cy="50" r="30"/></svg>'}]}
+}};
+window.show=async locked=>{
+ if(view) await unmount(view)
+ view=mount(SymbolReview,{target:document.getElementById("preview"),props:{target:{id:"a",text:"compiti",spoken_text:"i miei compiti"},locked,onApply:item=>applied.push(item.symbol_id)}})
+}
+show(false)
+</script>

@@ -1,21 +1,6 @@
 #!/usr/bin/env python3
-"""Riduce la libreria a un insieme curato di materiali realmente utili.
-
-La selezione non inventa contenuti: sposta soltanto le specifiche escluse in
-`templates/archive/` (fuori dal bundle) e cancella i documenti e le anteprime
-corrispondenti. Le specifiche archiviate restano nel repository e possono
-essere ripristinate.
-
-Criteri, per tipo:
-  * si tiene un numero massimo dichiarato in CAPS;
-  * si eliminano prima i duplicati con lo stesso titolo normalizzato,
-    preferendo la versione interattiva e con più pagine;
-  * a parità, si preferiscono i materiali interattivi, con più pagine, senza
-    pittogrammi mancanti e già segnalati come in evidenza.
-
-Uso:
-    python3 scripts/curate_library.py            # dry-run
-    python3 scripts/curate_library.py --confirm
+"""Analisi storica in sola lettura. Per le modifiche usare l’Editor universale.
+Vedi docs/PIANO_LIBRERIA_EDITOR.md e agent-skill/references/workflows.md.
 """
 
 from __future__ import annotations
@@ -23,7 +8,6 @@ from __future__ import annotations
 import argparse
 import json
 import re
-import shutil
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -83,8 +67,7 @@ def index_sources() -> dict[str, Path]:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--confirm", action="store_true", help="scrive davvero le modifiche")
-    args = parser.parse_args()
+    parser.parse_args()
 
     manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
     entries: list[dict] = manifest.get("entries", [])
@@ -129,34 +112,7 @@ def main() -> int:
         kept = sum(1 for entry in entries if entry.get("kind") == kind and entry["id"] in keep)
         print(f"  {kind:22} {kept:3}/{cap}")
 
-    if not args.confirm:
-        print("\ndry-run: nessun file modificato. Usa --confirm per applicare.")
-        return 0
-
-    ARCHIVE.mkdir(parents=True, exist_ok=True)
-    for entry in removed:
-        source = sources.get(entry["id"])
-        if source and source.exists():
-            relative = source.relative_to(SOURCES)
-            target = ARCHIVE / relative
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.move(str(source), str(target))
-        document = LIBRARY / entry.get("path", "").removeprefix("library/")
-        if document.exists() and document.is_file():
-            document.unlink()
-        preview = entry.get("preview") or f"library/previews/{entry['id']}.svg"
-        preview_path = ROOT / "resources" / preview.removeprefix("resources/")
-        for candidate in [preview_path, *preview_path.parent.glob(f"{entry['id']}-p*.svg")]:
-            if candidate.exists() and candidate.is_file():
-                candidate.unlink()
-
-    # File AppleDouble creati da macOS, mai parte della libreria.
-    for junk in LIBRARY.rglob("._*"):
-        if junk.is_file():
-            junk.unlink()
-
-    print(f"\narchiviati {len(removed)} materiali in {ARCHIVE.relative_to(ROOT)}")
-    print("Ora rigenera manifest e anteprime con caa-cli template build-all.")
+    print("Sola lettura. Per ritirare materiali usa l’Editor universale.")
     return 0
 
 

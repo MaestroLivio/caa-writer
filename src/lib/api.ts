@@ -24,7 +24,7 @@ import type {
   DeveloperStatus,
   DeveloperPackage,
   DeveloperSaveResult,
-  DeveloperDeleteResult,
+  DeveloperReview, LibraryEntry,
   RenderedDocument,
   RuntimeDiagnostics,
   UniversalCommand,
@@ -142,6 +142,8 @@ export const api = {
     confirm = true
   ) =>
     call<LibraryPackageUpdate>("library_package_update", { id, source, confirm }),
+  libraryPackagesRollback: (revision: string) =>
+    call<{id: string; version: string}>("library_packages_rollback", { revision, confirm: true }),
   libraryPackagesUpdateAll: (source: "auto" | "inclusa" | "repository" = "auto", confirm = true) =>
     call<LibraryPackagesUpdateReport>("library_packages_update_all", { source, confirm }),
   libraryPackageOutline: (id: string) =>
@@ -264,6 +266,9 @@ export const api = {
   /// stessi fogli della stampa.
   documentPageSvgs: (document: UniversalDocument) =>
     call<string[]>("document_page_svgs", { document }),
+  documentDesignPreview: (document: UniversalDocument, page: string, ids: string[], style: Record<string, unknown>) =>
+    call<{ before_svg: string; svg: string; changes: { id: string }[]; commands: UniversalCommand[] }>(
+      "document_design_preview", { document, page, ids, style }),
   documentApply: (document: UniversalDocument, commands: UniversalCommand[]) =>
     call<DocumentApplyResult>("document_apply", { document, commands }),
   generateTraceSheet: (config: TraceConfig) =>
@@ -275,34 +280,46 @@ export const api = {
     call<string>("library_preview", { id, sourceType }),
   libraryByIds: (ids: string[]) => call<CatalogItem[]>("library_by_ids", { ids }),
   libraryValidate: () => call<LibraryQualityReport>("library_validate"),
+  developerLibraryValidate: () => call<LibraryQualityReport>("developer_library_validate"),
   developerLibraryStatus: () => call<DeveloperStatus>("developer_library_status"),
   developerLibraryPackages: () => call<DeveloperPackage[]>("developer_library_packages"),
   developerLibraryOpen: (path: string) =>
-    call<OpenedUniversalDocument>("developer_library_open", { path }),
+    call<OpenedUniversalDocument & { revision: string }>("developer_library_open", { path }),
   developerLibraryPreview: (path: string) =>
     call<string>("developer_library_preview", { path }),
-  developerLibrarySave: (document: UniversalDocument, path: string) =>
-    call<DeveloperSaveResult>("developer_library_save", { document, path }),
-  developerLibraryReplace: (path: string, source: string) =>
-    call<DeveloperSaveResult>("developer_library_replace", { path, source }),
-  developerLibraryAdd: (
-    source: string,
-    folder: "boards" | "templates",
-    categoryId: string,
-    subcategoryId: string,
-    categoryName: string,
-    subcategoryName: string
-  ) =>
-    call<DeveloperSaveResult>("developer_library_add", {
-      source,
-      folder,
-      categoryId,
-      subcategoryId,
-      categoryName,
-      subcategoryName,
+  developerLibrarySave: (document: UniversalDocument, path: string, revision: string) =>
+    call<DeveloperSaveResult & { revision: string }>("developer_library_save", { document, path, revision }),
+  developerLibraryHistory: () => call<{
+    revision: string | null;
+    entries: { id: string; date: string; operation: string; paths: string[] }[];
+  }>("developer_library_history"),
+  developerLibraryRollback: (revision: string, target: string) =>
+    call<{ saved: boolean; revision: string }>("developer_library_rollback", {
+      request: { revision, target, confirm: true }
     }),
-  developerLibraryDelete: (path: string) =>
-    call<DeveloperDeleteResult>("developer_library_delete", { path }),
+  packageReview: (package_id: string, command: Record<string, unknown>, revision?: string) =>
+    call<{
+      package: {
+        name: string; description: string;
+        cover: {document_id:string; page_id:string} | null;
+        paths: Record<string, {label:string; documents:string[]}>;
+        variants: Record<string, {family_id:string; support:string; local_exception:string; related:string[]}>;
+        attribution: {author:string; source:string; license:string; constraints:string} | null;
+      };
+      order:string[]; pages:string[]; blockers:string[]; revision:string; cover_svg:string|null;
+      rights: import("./types").RightsReport|null;
+      previous_review: import("./types").AssetReview|null;
+      audit: {packages:number; documents:number; retired:number; duplicates:number; orphans:number;
+        unresolved:{from:string;target:string}[]; index:{preview_present:boolean}[]} | null;
+    }>("developer_library_review", {
+      request: {change:{op:"package", package_id, command}, revision, confirm:!!revision},
+      commit:!!revision
+    }),
+  developerLibraryReview: (change: Record<string, unknown>) =>
+    call<DeveloperReview>("developer_library_review", { request: { change }, commit: false }),
+  developerLibraryCommit: (change: Record<string, unknown>, revision: string) =>
+    call<DeveloperSaveResult>("developer_library_review", { request: { change, revision, confirm: true }, commit: true }),
+  developerLibraryRetired: () => call<LibraryEntry[]>("developer_library_retired"),
   universalOpen: (id: string, sourceType: string | null = null) =>
     call<OpenedUniversalDocument>("universal_open", { id, sourceType }),
   takePendingOpen: () => call<string | null>("take_pending_open"),

@@ -23,6 +23,9 @@ const PROTOCOL_VERSION: &str = "2024-11-05";
     about = "Server MCP stdio per CAA Writer (stesse operazioni della CLI)"
 )]
 struct Cli {
+    /// Usa la libreria di sviluppo locale (solo debug, senza bridge).
+    #[arg(long)]
+    dev_library: bool,
     /// Cartella dati (default: quella dell'app, oppure CAA_WRITER_DATA_DIR).
     #[arg(long)]
     data_dir: Option<std::path::PathBuf>,
@@ -93,7 +96,7 @@ fn main() {
             std::process::exit(1);
         }
     };
-    let bridge = if cli.no_bridge {
+    let bridge = if cli.no_bridge || cli.dev_library {
         None
     } else {
         automation::bridge::BridgeClient::discover(&engine.paths.data_dir, cli.resources.as_deref())
@@ -361,7 +364,7 @@ fn instructions(access: AccessMode) -> String {
          4. Per vedere cosa farebbe una scrittura senza eseguirla, aggiungi `dry_run: true` agli argomenti del tool; per evitare del tutto le scritture avvia il server con `--access read`.\n\
          5. Le operazioni di rete e quelle pesanti dichiarano l'errore reale: non inventare risultati. Per lavori lunghi usa `job_start` e interroga `job_get_status`.\n\
          6. Il testo originale e le scelte manuali dell'utente non vanno mai sovrascritti.\n\
-         7. Non esiste alcun tool di esecuzione shell.\n",
+         7. Per lo stile dei materiali usa dev_library_design_preview e verifica SVG e differenze. Solo dopo approvazione usa dev_library_design_apply con la stessa revision. Per altre modifiche usa dev_library_propose e, solo dopo approvazione, dev_library_commit. Consulta dev_library_retired per i ritiri. Per un lotto usa batch con edits. Per i pacchetti usa change.op=package, package_id e command.op=inspect o audit in sola lettura. La bozza v3 non è distribuibile. Verifica dev_library_history prima di dev_library_rollback, che annulla anche le modifiche successive. Non riscrivere il documento intero.\n",
         access.as_str()
     )
 }

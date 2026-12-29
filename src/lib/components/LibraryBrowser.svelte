@@ -1,20 +1,25 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { listen } from "@tauri-apps/api/event";
   import { api } from "../api";
   import { classify } from "../decision/client";
   import { isNeuralMethod } from "../decision/ranking";
+  import MaterialSheet from "./MaterialSheet.svelte";
+  import { loadRecent } from "../recent";
   import PackageManager from "./PackageManager.svelte";
   import type { CatalogItem, CatalogOverview, CatalogPage } from "../types";
 
   interface Props {
     onOpen: (id: string, sourceType: string, readOnly: boolean) => void;
     onClose: () => void;
+    profileId?: string;
+    canEdit?: boolean;
+    onCopy?: (path: string) => void;
     developerMode?: boolean;
     onOpenDeveloperLibrary?: () => void;
   }
 
-  let { onOpen, onClose, developerMode = false, onOpenDeveloperLibrary }: Props = $props();
+  let { onOpen, onClose, profileId = "local", canEdit = true, onCopy, developerMode = false, onOpenDeveloperLibrary }: Props = $props();
 
   const FAVORITES_KEY = "caa.library.favorites.v2";
   const RECENTS_KEY = "caa.library.recents.v2";
@@ -40,6 +45,82 @@
     } catch {
       /* lo spazio locale può essere pieno: la libreria resta usabile */
     }
+  }
+
+  let sheet = $state.raw<CatalogItem[]>([]);
+  let compare = $state.raw<CatalogItem[]>([]);
+  let installed = $state.raw<import("../types").LibraryPackageState[]>([]);
+  let printable = $state(false);
+  let support = $state("");
+  let filters = $state(false);
+  let personalTab = $state("all");
+  let message = $state("");
+  let requestNo = 0;
+  let anchor = "";
+  const copies = $derived(canEdit ? loadRecent().filter(r => r.librarySource && r.profileId === profileId) : []);
+  function selectCompare(item: CatalogItem) {
+    compare = compare.some(i => i.id === item.id)
+      ? compare.filter(i => i.id !== item.id) : [...compare,item].slice(0,2);
+  }
+
+  function show(items: CatalogItem[], id = items[0].id) {
+    if (!sheet.length) anchor = visible.some(i => i.id === id) ? id : visible.find(i => items.some(item => item.id === i.id))?.id ?? id;
+    sheet = items;
+  }
+
+  async function backToCards(id: string) {
+    sheet = [];
+    await tick();
+    const card = document.getElementById("sheet-" + id);
+    if (card) card.focus({preventScroll:true});
+    else document.getElementById("library-query")?.focus({preventScroll:true});
+  }
+
+  function keep(id: string) {
+    try {
+      sessionStorage.setItem("caa.library.return." + profileId, JSON.stringify({
+        query,category,subcategory,audience,interactiveOnly,symbolsOnly,printable,support,
+        sort,compact,offset,personalTab,id,index:visible.findIndex(i=>i.id===id),y:window.scrollY
+      }));
+    } catch { /* La consultazione resta disponibile senza memoria di sessione. */ }
+  }
+
+  async function resume() {
+    let saved;
+    try {
+      const key = "caa.library.return." + profileId;
+      saved = JSON.parse(sessionStorage.getItem(key) || "null");
+      sessionStorage.removeItem(key);
+    } catch { saved = null; }
+    if (!saved || typeof saved.id !== "string" || typeof saved.query !== "string") {
+      await runSearch(true);
+      return;
+    }
+    ({query, category, subcategory, audience, interactiveOnly, symbolsOnly, printable,
+      support, sort, compact, offset, personalTab} = saved);
+    await runSearch(false);
+    if (category !== "personali" && page && !page.items.length && offset > 0) {
+      offset = Math.max(0,Math.floor((page.total-1)/24)*24);
+      await runSearch(false);
+    }
+    await tick();
+    if (category === "copie") {
+      document.getElementById("my-copies")?.focus();
+      return;
+    }
+    const target = visible.find(item=>item.id===saved.id);
+    const nearest = target ?? visible[Math.max(0,Math.min(saved.index,visible.length-1))];
+    if (!target) message = "Il materiale non è più tra i risultati.";
+    window.scrollTo(0,saved.y);
+    await backToCards(nearest?.id ?? "");
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && (active.getBoundingClientRect().top < 80 || active.getBoundingClientRect().bottom > innerHeight))
+      active.scrollIntoView({block:"center"});
+  }
+
+  function resetFilters() {
+    audience = "tutte"; interactiveOnly = symbolsOnly = printable = false;
+    support = subcategory = ""; applyFilter();
   }
 
   let favorites = $state<Stored[]>([]);
@@ -69,6 +150,16 @@
   let exerciseSuggestions = $state<Record<string, string>>({});
   let exerciseBusyId = $state<string | null>(null);
 
+  const visible = $derived(category === "personali" ? personal : page?.items ?? []);
+  const groups = $derived.by(() => {
+    const families = new Map<string,CatalogItem[]>();
+    for (const item of visible) {
+      const key = item.activity?.family_id;
+      if (key) families.set(key,[...(families.get(key) ?? []),item]);
+    }
+    return [...families.values()].filter(items => items.length > 1);
+  });
+
   const selectedCategory = $derived(
     overview?.categories.find((item) => item.id === category) ?? null
   );
@@ -88,6 +179,7 @@
   async function refreshPackageUpdates() {
     try {
       const status = await api.libraryPackagesStatus(false);
+      installed = status.packages;
       libraryUpdates = status.outdated;
       libraryDir = status.library_dir;
     } catch {
@@ -99,11 +191,12 @@
     packageBusy = true;
     packageMessage = "";
     try {
-      const report = await api.libraryPackagesUpdateAll("auto", true);
+      const report = await api.libraryPackagesUpdateAll("inclusa", true);
       packageMessage =
-        report.updated === 0
+        report.updated === 0 && !report.failed
           ? "Nessun pacchetto da aggiornare."
           : `${report.updated} pacchetti aggiornati${report.failed ? `, ${report.failed} non riusciti` : ""}.`;
+      if (report.warnings.length) packageMessage += " " + report.warnings.join(" ");
       await refreshPackageUpdates();
       overview = await api.libraryCatalog();
       await runSearch(true);
@@ -127,8 +220,9 @@
       } catch (err) {
         error = err instanceof Error ? err.message : String(err);
       }
-      await runSearch(true);
+      await resume();
     })();
+    return () => { requestNo++; if (timer) clearTimeout(timer); };
   });
 
   /// In modalità sviluppatore il bridge avvisa quando un coding agent cambia
@@ -166,51 +260,69 @@
   }
 
   async function runSearch(reset = true) {
+    if (timer) clearTimeout(timer);
+    if (category === "copie") { requestNo++; loading = false; error = ""; return; }
     if (category === "personali") {
       await loadPersonal();
       return;
     }
+    const request = ++requestNo;
     loading = true;
     error = "";
     const nextOffset = reset ? 0 : offset;
     try {
-      page = await api.librarySearch({
+      const result = await api.librarySearch({
         query: query.trim() || undefined,
         category: category === "tutti" ? undefined : category,
         subcategory: subcategory || undefined,
         audience: audience === "tutte" ? undefined : audience,
         interactive: interactiveOnly ? true : undefined,
         needs_symbols: symbolsOnly ? true : undefined,
+        printable: printable || undefined, support: support || undefined,
         sort,
         offset: nextOffset,
         limit: 24,
       });
+      if (request !== requestNo) return;
+      page = result;
       offset = nextOffset;
     } catch (err) {
+      if (request !== requestNo) return;
       error = err instanceof Error ? err.message : String(err);
       page = null;
     } finally {
-      loading = false;
+      if (request === requestNo) loading = false;
     }
   }
 
   async function loadPersonal() {
+    const request = ++requestNo;
     loading = true;
     error = "";
     const ids = [
-      ...new Set([...favorites.map((item) => item.id), ...recents.map((item) => item.id)]),
+      ...new Set((personalTab === "fav" ? favorites : personalTab === "recent" ? recents : [...favorites,...recents]).map(item => item.id)),
     ];
     try {
-      personal = ids.length ? await api.libraryByIds(ids) : [];
+      const result = ids.length ? await api.libraryByIds(ids) : [];
+      if (request !== requestNo) return;
+      const needle = query.trim().toLocaleLowerCase();
+      personal = result.filter(i => (!printable || i.classification.printable)
+        && (!interactiveOnly || i.classification.interactive) && (!symbolsOnly || i.classification.needs_symbols)
+        && (!support || i.activity?.support === support)
+        && (audience === "tutte" || i.classification.audience === audience)
+        && [i.title,i.description,i.classification.objective].join(" ").toLocaleLowerCase().includes(needle));
     } catch (err) {
+      if (request !== requestNo) return;
       error = err instanceof Error ? err.message : String(err);
       personal = [];
     } finally {
-      loading = false;
+      if (request === requestNo) loading = false;
     }
   }
 
   function selectCategory(id: string) {
+    filters = false; message = "";
+    if (timer) clearTimeout(timer);
     category = id;
     subcategory = "";
     offset = 0;
@@ -228,6 +340,7 @@
   }
 
   function onQueryInput() {
+    requestNo++;
     if (timer) clearTimeout(timer);
     timer = setTimeout(() => void runSearch(true), 260);
   }
@@ -242,7 +355,7 @@
     const next = Math.max(0, Math.min(page.total - 1, page.offset + delta * page.limit));
     if (next === page.offset) return;
     offset = next;
-    void runSearch(false);
+    void runSearch(false).then(() => document.getElementById("result-heading")?.focus());
   }
 
   function remember(item: { id: string; title: string; source_type: string }, key: "fav" | "recent") {
@@ -258,6 +371,7 @@
         ? favorites.filter((value) => value.id !== item.id)
         : [entry, ...favorites];
       writeStored(FAVORITES_KEY, favorites);
+      if (category === "personali") void loadPersonal();
     } else {
       recents = [entry, ...recents.filter((value) => value.id !== item.id)];
       writeStored(RECENTS_KEY, recents);
@@ -355,6 +469,7 @@
   }
 
   function open(item: CatalogItem, readOnly: boolean) {
+    keep(anchor && sheet.length ? anchor : item.id);
     remember(item, "recent");
     onOpen(item.id, item.source_type, readOnly);
   }
@@ -370,7 +485,7 @@
       <button class="btn btn--ghost" onclick={onClose} aria-label="Torna alla schermata iniziale">‹ Home</button>
       <div>
         <h1>Libreria dei materiali</h1>
-        <p>Modelli originali, organizzati per categoria, obiettivo e tipo di attività.</p>
+        <p>Disponibile sul dispositivo</p>
       </div>
     </div>
     <div class="library__search">
@@ -378,14 +493,16 @@
       <input
         id="library-query"
         type="search"
-        placeholder="Cerca per nome, obiettivo, competenza o sinonimo…"
+        placeholder="Cerca un’attività, per esempio preparare lo zaino"
         bind:value={query}
         oninput={onQueryInput}
+        onkeydown={e => { if (e.key === "Enter") applyFilter(); }}
       />
       {#if query}
         <button class="btn btn--ghost" onclick={() => { query = ""; applyFilter(); }} aria-label="Cancella ricerca">×</button>
       {/if}
     </div>
+    <button class="btn narrow" aria-controls="catalog-filters" aria-expanded={filters} onclick={() => filters = !filters}>Categorie e filtri</button>
     <button
       class="btn"
       aria-pressed={compact}
@@ -424,7 +541,7 @@
   {/if}
 
   <div class="library__body">
-    <aside class="library__side" aria-label="Categorie">
+    <aside id="catalog-filters" class="library__side" class:expanded={filters} aria-label="Categorie">
       <button
         class="side-item"
         class:side-item--active={category === "tutti"}
@@ -463,7 +580,7 @@
         <button
           class="side-item"
           class:side-item--active={category === "personali"}
-          onclick={() => selectCategory("personali")}
+          onclick={() => {personalTab="all";selectCategory("personali");}}
         >
           <span>Documenti personali</span>
           <span class="side-count">{personalCount}</span>
@@ -471,6 +588,15 @@
       {/if}
       <div class="library__filters">
         <h2>Filtri</h2>
+        <label>Tipo di supporto
+          <select bind:value={support} onchange={applyFilter}>
+            <option value="">Tutti i supporti</option>
+            {#each ["checklist","sequenza verticale","sequenza lineare","striscia orizzontale"] as mode}
+              <option value={mode}>{mode}</option>
+            {/each}
+          </select>
+        </label>
+        <button class="btn" onclick={resetFilters}>Azzera filtri</button>
         <label>Pubblico
           <select bind:value={audience} onchange={applyFilter}>
             <option value="tutte">Tutti</option>
@@ -494,11 +620,30 @@
     </aside>
 
     <main class="library__main">
+      <div class="quick">
+        <button class="btn" aria-pressed={category !== "personali" && category !== "copie"} onclick={() => selectCategory("tutti")}>Materiali</button>
+        {#if canEdit && onCopy}
+          <button id="my-copies" class="btn" aria-pressed={category === "copie"} onclick={() => selectCategory("copie")}>Le mie copie</button>
+        {/if}
+        <button class="btn" aria-pressed={category === "personali" && personalTab === "fav"} onclick={() => {personalTab="fav";selectCategory("personali");}}>Preferiti</button>
+        <button class="btn" aria-pressed={category === "personali" && personalTab === "recent"} onclick={() => {personalTab="recent";selectCategory("personali");}}>Recenti</button>
+        {#if category !== "copie"}
+          <button class="btn print" aria-pressed={printable} onclick={() => {printable=!printable;applyFilter();}}>{printable ? "✓ Stampabile" : "Stampabile"}</button>
+        {/if}
+      </div>
+      {#if message}<p role="status">{message}</p>{/if}
+      {#if compare.length}
+        <div class="tray">
+          <span>{compare.map(i=>i.title).join(" · ")}</span>
+          <button class="btn btn--solid" disabled={compare.length !== 2} onclick={() => show(compare)}>Confronta ({compare.length}/2)</button>
+          <button class="btn" onclick={() => compare=[]}>Svuota</button>
+        </div>
+      {/if}
       <nav class="breadcrumb" aria-label="Percorso">
         <button onclick={() => selectCategory("tutti")}>Libreria</button>
         {#if category !== "tutti"}
           <span aria-hidden="true">›</span>
-          <button onclick={() => selectCategory(category)}>{category === "personali" ? "Documenti personali" : categoryName(category)}</button>
+          <button onclick={() => selectCategory(category)}>{category === "personali" ? "Documenti personali" : category === "copie" ? "Le mie copie" : categoryName(category)}</button>
         {/if}
         {#if subcategory}
           <span aria-hidden="true">›</span>
@@ -508,9 +653,11 @@
 
       <div class="library__heading">
         <div>
-          <h2>
-            {#if category === "personali"}
-              Documenti personali
+          <h2 id="result-heading" tabindex="-1">
+            {#if category === "copie"}
+              Le mie copie
+            {:else if category === "personali"}
+              {personalTab === "fav" ? "Preferiti" : personalTab === "recent" ? "Recenti" : "Documenti personali"}
             {:else if selectedCategory}
               {selectedCategory.name}
             {:else}
@@ -519,7 +666,9 @@
           </h2>
           <p>
             {#if category === "personali"}
-              Preferiti e materiali aperti di recente su questo dispositivo.
+              Materiali salvati o aperti su questo dispositivo.
+            {:else if category === "copie"}
+              Copie della libreria presenti nei documenti recenti di questo profilo.
             {:else if selectedCategory}
               {selectedCategory.description}
             {:else}
@@ -528,7 +677,7 @@
           </p>
         </div>
         <span class="result-count">
-          {#if category === "personali"}{personalCount}{:else if page}{page.total}{:else}…{/if} materiali
+          {#if category === "personali"}{personal.length}{:else if category === "copie"}{copies.length}{:else if page}{page.total}{:else}…{/if} materiali
         </span>
       </div>
 
@@ -536,6 +685,12 @@
         <p class="notice notice--error" role="alert">{error}</p>
       {:else if loading}
         <p class="notice">Caricamento della libreria…</p>
+      {:else if category === "copie"}
+        {#each copies.filter(c=>c.title.toLowerCase().includes(query.toLowerCase())) as copy}
+          <div class="tray"><strong>{copy.title}</strong><button class="btn" onclick={() => {keep("");onCopy?.(copy.path);}}>Apri la mia copia</button></div>
+        {:else}
+          <p class="notice">Nessuna copia recente corrisponde alla ricerca.</p>
+        {/each}
       {:else if category === "personali"}
         {#if personal.length === 0}
           <div class="empty">
@@ -563,9 +718,17 @@
         <div class="empty">
           <h3>Nessun risultato</h3>
           <p>Prova con un sinonimo, togli un filtro o scegli un'altra categoria.</p>
-          <button class="btn" onclick={() => { query = ""; audience = "tutte"; interactiveOnly = false; symbolsOnly = false; subcategory = ""; applyFilter(); }}>Azzera i filtri</button>
+          {#if printable}<button class="btn" onclick={() => {printable=false;applyFilter();}}>Rimuovi Stampabile</button>{/if}
+          <button class="btn" onclick={resetFilters}>Azzera i filtri</button>
         </div>
       {:else if page}
+        {#if groups.length && query.trim()}
+          {@const group = groups[0]}
+          <div class="tray">
+            <div><strong>{group[0].activity?.label}</strong><br/>{group.length} varianti in questa pagina</div>
+            <button class="btn btn--solid" onclick={() => show(group.slice(0,2))}>Confronta le prime due</button>
+          </div>
+        {/if}
         <div class="cards" class:cards--compact={compact}>
           {#each page.items as item (item.id)}
             {@render materialCard(item)}
@@ -583,6 +746,14 @@
   </div>
 </div>
 
+{#if sheet.length}
+  {#key sheet}
+    <MaterialSheet items={sheet} {installed} {canEdit}
+      onClose={() => void backToCards(anchor)} onUse={open}
+      onCompare={items => show(items)} onPick={item => show([item])}
+      onCategory={id => {sheet=[];query="";support="";audience="tutte";printable=interactiveOnly=symbolsOnly=false;selectCategory(id);}} />
+  {/key}
+{/if}
 {#if packagesOpen}
   <PackageManager
     onClose={() => {
@@ -597,20 +768,22 @@
   <article class="card" class:card--compact={compact}>
     <div class="preview">
       {#if item.preview_svg}
-        {@html item.preview_svg}
+        <img loading="lazy" alt="" src={"data:image/svg+xml;charset=utf-8," + encodeURIComponent(item.preview_svg)} />
       {:else}
         <span class="preview__missing">Anteprima non disponibile</span>
       {/if}
     </div>
     <div class="card__body">
       <div class="card__kicker">
-        <span>{item.classification.subcategory}</span>
+        <span>{item.activity?.support || item.classification.subcategory}</span>
+        {#if item.activity?.editorial}<span class="badge">Bozza DEV</span>{/if}
+        {#if item.classification.printable}<span class="badge">Stampabile</span>{/if}
         {#if item.featured}<span class="badge badge--accent">Consigliato</span>{/if}
         {#if item.classification.interactive}<span class="badge">Interattivo</span>{/if}
       </div>
       <h3>{item.title}</h3>
-      <p class="card__desc">{item.description}</p>
-      <p class="card__objective">{item.classification.objective}</p>
+      <p class="card__desc">{item.classification.objective || item.description}</p>
+      {#if item.activity?.paths.length}<p class="card__objective">{item.activity.paths.join(" · ")}</p>{/if}
       <div class="card__meta">
         <span>{item.pages} {item.pages === 1 ? "pagina" : "pagine"}</span>
         <span>{item.classification.audience}</span>
@@ -635,8 +808,19 @@
         </p>
       {/if}
       <div class="card__actions">
-        <button class="btn btn--solid" onclick={() => open(item, false)}>Apri</button>
-        <button class="btn" onclick={() => open(item, true)}>Anteprima</button>
+        {#if copies.some(copy => copy.librarySource === item.id) && onCopy}
+          <button class="btn" onclick={() => {
+            const copy = copies.find(c => c.librarySource === item.id);
+            if (copy) { keep(item.id); onCopy?.(copy.path); }
+          }}>Apri la mia copia</button>
+        {/if}
+        <button id={"sheet-"+item.id} class="btn btn--solid" onclick={() => show([item])}>Apri scheda</button>
+        <button class="btn" onclick={() => open(item, true)}>Usa</button>
+        <button class="star" aria-pressed={favoriteIds.has(item.id)} aria-label={(favoriteIds.has(item.id) ? "Rimuovi dai preferiti " : "Aggiungi ai preferiti ")+item.title} onclick={() => remember(item,"fav")}>{favoriteIds.has(item.id) ? "★" : "☆"}</button>
+      </div>
+      <div class="card__actions">
+        <label><input type="checkbox" checked={compare.some(i=>i.id===item.id)} disabled={compare.length === 2 && !compare.some(i=>i.id===item.id)} onchange={() => selectCompare(item)} /> Confronta</label>
+        <details><summary>Strumenti</summary>
         <button
           class="btn"
           onclick={() => void suggestCatalogCategory(item)}
@@ -652,13 +836,7 @@
           onclick={() => void suggestExercise(item)}
           disabled={exerciseBusyId === item.id}
         >{exerciseBusyId === item.id ? "…" : "Esercizio"}</button>
-        <button
-          class="star"
-          aria-pressed={favoriteIds.has(item.id)}
-          aria-label={favoriteIds.has(item.id) ? `Rimuovi ${item.title} dai preferiti` : `Aggiungi ${item.title} ai preferiti`}
-          title="Preferito"
-          onclick={() => remember(item, "fav")}
-        >{favoriteIds.has(item.id) ? "★" : "☆"}</button>
+        </details>
       </div>
     </div>
   </article>
@@ -786,7 +964,7 @@
     overflow: hidden;
     border-bottom: 1px solid #e2e8f0;
   }
-  .preview :global(svg) { width: 100%; height: 100%; display: block; }
+  .preview img { width: 100%; height: 100%; display: block; object-fit:contain; }
   .preview__missing { color: #64748b; font-size: 12px; }
   .card__body { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
   .card__kicker { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 11px; color: #0f766e; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; }
@@ -827,7 +1005,38 @@
   .btn--dev { border-color: #0f766e; color: #0f766e; font-weight: 700; }
   .btn:disabled { opacity: 0.45; cursor: not-allowed; }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .narrow {display:none}
+  .quick,.tray { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:16px; }
+  .quick .btn[aria-pressed=true] { color:#fff; background:#12635e; border-color:#12635e; }
+  .print {margin-left:auto}
+  .tray {border-radius:14px;background:#def1ee;color:#114844;padding:14px;overflow-wrap:anywhere}
+  .tray > :first-child {flex:1 1 190px}
+  .card__actions { flex-wrap:wrap; font-size:13px; justify-content:space-between }
+  .card__actions label,summary {cursor:pointer;padding:7px 0}
+  .card__actions details[open] {width:100%}
+  .card__body { min-width:0; overflow-wrap:anywhere; padding:16px; gap:9px; }
+  .card__desc {display:-webkit-box;-webkit-line-clamp:3;line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+  .card .star {color:#92520b;min-width:40px;min-height:40px}
+  .card .btn,.quick .btn {min-height:42px;font-size:13px}
+  .preview {padding:10px;background:linear-gradient(135deg,#e1edf0,#f4f6fb)}
+  .preview img {min-height:0;filter:drop-shadow(0 2px 3px #21354922)}
+  .library__main,.library__body,.library__side,.library__brand,.library__search,.card,.cards {min-width:0}
+  .card,.library__heading,.tray {overflow-wrap:anywhere}
+  .library__heading {flex-wrap:wrap}
+  .cards:not(.cards--compact) {grid-template-columns:repeat(auto-fill,minmax(min(100%,285px),1fr))}
+  #result-heading,.card__actions button {scroll-margin-top:145px}
+  .library :focus-visible {outline:3px solid #1859aa;outline-offset:2px}
+  @media(max-width:1100px) {.library__top {position:static}}
   @media (max-width: 900px) {
+    .library__side:not(.expanded){display:none}
+    .narrow{display:inline-block}
+    .library__search {flex-basis:100%;max-width:none}
+    .library__search input {min-width:0}
+    .library__brand p {display:none}
+    .library__top {gap:6px;justify-content:flex-start}
+    .library__brand h1 {font-size:16px}
+    .print {margin-left:0}
+    .pager {flex-wrap:wrap}
     .library__body { grid-template-columns: 1fr; }
     .library__side { max-height: none; border-right: 0; border-bottom: 1px solid #dbe3ee; }
     .card--compact { flex-direction: column; }

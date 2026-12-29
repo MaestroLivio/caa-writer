@@ -99,3 +99,7 @@ resources/symbol-packs/downloaded/
 /tutorial/audio/
 /tutorial/tmp/
 /tutorial/*.log
+
+/resources/.editor-history/
+/resources/library/.editor-generation
+/resources/library/.editor-packages.json

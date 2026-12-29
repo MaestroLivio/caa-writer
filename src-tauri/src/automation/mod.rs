@@ -211,6 +211,8 @@ fn analyze_text(engine: &Engine, text: &str, params: &Value) -> Result<Value, St
 /// percorso arbitrario scelto dal client.
 pub fn project_root(engine: &Engine) -> Result<PathBuf, String> {
     let root = engine.paths.data_dir.join("projects");
+    crate::dev_library::check_output(&engine.paths.resources_dir, &root)?;
+    crate::dev_library::check_descendant(&engine.paths.data_dir, &root)?;
     std::fs::create_dir_all(&root)
         .map_err(|error| format!("cartella progetti {}: {error}", root.display()))?;
     std::fs::canonicalize(&root)
@@ -221,7 +223,7 @@ pub fn project_root(engine: &Engine) -> Result<PathBuf, String> {
 /// lettura per non produrre effetti collaterali.
 pub fn project_root_if_exists(engine: &Engine) -> Option<PathBuf> {
     let root = engine.paths.data_dir.join("projects");
-    if root.is_dir() {
+    if root.is_dir() && !root.is_symlink() {
         std::fs::canonicalize(&root).ok()
     } else {
         None
@@ -263,6 +265,7 @@ pub fn resolve_project_path(
             .ok_or_else(|| "nessun progetto: la cartella progetti non esiste ancora".to_string())?
     };
     let candidate = root.join(&relative);
+    crate::dev_library::check_descendant(&root, &candidate)?;
     if create_parents {
         if let Some(parent) = candidate.parent() {
             std::fs::create_dir_all(parent)
@@ -302,6 +305,7 @@ pub fn resolve_output_path(
 ) -> Result<PathBuf, String> {
     let relative = clean_relative(relative)?;
     let candidate = root.join(&relative);
+    crate::dev_library::check_descendant(&root, &candidate)?;
     if create_parents {
         if let Some(parent) = candidate.parent() {
             std::fs::create_dir_all(parent)
@@ -1299,6 +1303,7 @@ pub fn dispatch_with_options(
                 let document = crate::universal_build::load_universal(Path::new(&path))?;
                 let result = crate::universal::apply_transaction(&document, &commands)?;
                 let out = as_string(params, "out").unwrap_or_else(|| path.clone());
+                crate::dev_library::check_output(&engine.paths.resources_dir, Path::new(&out))?;
                 let saved = save_universal_document(Path::new(&out), &result.document)?;
                 value["applied"] = json!(true);
                 value["path"] = saved["path"].clone();
@@ -1804,10 +1809,8 @@ pub fn dispatch_with_options(
                 &engine.paths.resources_dir,
                 &engine.paths.data_dir,
             );
-            let raw = params
-                .get("query")
-                .cloned()
-                .unwrap_or_else(|| params.clone());
+            // Le richieste precedenti possono contenere il filtro annidato.
+            let raw = params.get("query").filter(|q|q.is_object()).unwrap_or(params).clone();
             let query: crate::template_catalog::CatalogQuery =
                 serde_json::from_value(raw).map_err(|e| format!("query: {e}"))?;
             let query = if query.query.is_none() {
@@ -1818,7 +1821,7 @@ pub fn dispatch_with_options(
             } else {
                 query
             };
-            let mut page = crate::template_catalog::search(&manifest, &query);
+            let mut page = crate::template_catalog::search_local(&engine.paths.resources_dir, &manifest, &query)?;
             for item in &mut page.items {
                 item.preview_svg = crate::template_catalog::preview_svg(
                     &engine.paths.resources_dir,
@@ -1829,16 +1832,22 @@ pub fn dispatch_with_options(
             Ok(serde_json::to_value(page).map_err(|e| e.to_string())?)
         }
         "library.validate" => {
-            let manifest = crate::universal::load_effective_manifest(
-                &engine.paths.resources_dir,
-                &engine.paths.data_dir,
-            );
-            let report = crate::library_quality::validate_manifest(
-                &engine.paths.resources_dir,
-                &engine.paths.data_dir,
-                &manifest,
-            );
-            Ok(serde_json::to_value(report).map_err(|e| e.to_string())?)
+            let bundled = as_bool(params, "bundled", false);
+            let resources = &engine.paths.resources_dir;
+            let limit = match params.get("max_issues") {
+                Some(v) => v.as_u64().and_then(|n| usize::try_from(n).ok())
+                    .ok_or("max_issues deve essere un intero non negativo")?,
+                None => usize::MAX,
+            };
+            let pilots = as_bool(params, "only_pilots", false);
+            let report = if bundled {
+                crate::library_quality::scan_bundled(resources, pilots, limit)?
+            } else {
+                let data = &engine.paths.data_dir;
+                let manifest = crate::universal::load_effective_manifest(resources, data);
+                crate::library_quality::scan(resources, data, manifest, pilots, limit)
+            };
+            serde_json::to_value(report).map_err(|e| e.to_string())
         }
         "library.packages.status" => {
             let check_remote = as_bool(params, "check_remote", false);
@@ -1860,6 +1869,12 @@ pub fn dispatch_with_options(
                 );
             }
             Ok(serde_json::to_value(status).map_err(|e| e.to_string())?)
+        }
+        "library.packages.rollback" => {
+            let revision = as_string(params,"revision").ok_or("Serve la revisione attiva")?;
+            let result = crate::library_packages::rollback(&engine.paths.resources_dir,
+                &engine.paths.data_dir,&revision,as_bool(params,"confirm",false))?;
+            serde_json::to_value(result).map_err(|e|e.to_string())
         }
         "library.update_package" => {
             let id = as_string(params, "id")
@@ -1898,6 +1913,9 @@ pub fn dispatch_with_options(
             let outline = crate::library_packages::outline(&manifest, &id)?;
             Ok(serde_json::to_value(outline).map_err(|e| e.to_string())?)
         }
+        "dev.library.design_preview" | "dev.library.design_apply" => {
+            crate::dev_design::run(engine, params, method == "dev.library.design_apply")
+        }
         "dev.library.packages" => {
             let packages = crate::dev_library::packages(engine)?;
             Ok(serde_json::to_value(packages).map_err(|e| e.to_string())?)
@@ -1914,59 +1932,11 @@ pub fn dispatch_with_options(
             let svg = crate::dev_library::preview(engine, &path)?;
             Ok(json!({ "path": path, "svg": svg }))
         }
-        "dev.library.save" => {
-            let path = as_string(params, "path")
-                .ok_or_else(|| "serve path".to_string())?;
-            let document: crate::universal::UniversalDocument = params
-                .get("document")
-                .cloned()
-                .ok_or_else(|| "serve document".to_string())
-                .and_then(|value| {
-                    serde_json::from_value(value).map_err(|e| format!("document: {e}"))
-                })?;
-            let result = crate::dev_library::save_document(engine, &document, &path)?;
-            Ok(serde_json::to_value(result).map_err(|e| e.to_string())?)
-        }
-        "dev.library.replace" => {
-            let path = as_string(params, "path")
-                .ok_or_else(|| "serve path".to_string())?;
-            let source = as_string(params, "source")
-                .ok_or_else(|| "serve source".to_string())?;
-            let result = crate::dev_library::replace_document(
-                engine,
-                &path,
-                std::path::Path::new(&source),
-            )?;
-            Ok(serde_json::to_value(result).map_err(|e| e.to_string())?)
-        }
-        "dev.library.add" => {
-            let source = as_string(params, "source")
-                .ok_or_else(|| "serve source".to_string())?;
-            let folder = as_string(params, "folder")
-                .ok_or_else(|| "serve folder".to_string())?;
-            let category_id = as_string(params, "category_id")
-                .ok_or_else(|| "serve category_id".to_string())?;
-            let subcategory_id = as_string(params, "subcategory_id")
-                .ok_or_else(|| "serve subcategory_id".to_string())?;
-            let category_name = as_string(params, "category_name").unwrap_or_default();
-            let subcategory_name = as_string(params, "subcategory_name").unwrap_or_default();
-            let result = crate::dev_library::add_document(
-                engine,
-                std::path::Path::new(&source),
-                &folder,
-                &category_id,
-                &subcategory_id,
-                &category_name,
-                &subcategory_name,
-            )?;
-            Ok(serde_json::to_value(result).map_err(|e| e.to_string())?)
-        }
-        "dev.library.delete" => {
-            let path = as_string(params, "path")
-                .ok_or_else(|| "serve path".to_string())?;
-            let result = crate::dev_library::delete_document(engine, &path)?;
-            Ok(serde_json::to_value(result).map_err(|e| e.to_string())?)
-        }
+        "dev.library.propose" => crate::dev_library::editor::run(engine, params, false),
+        "dev.library.commit" => crate::dev_library::editor::run(engine, params, true),
+        "dev.library.history" => crate::dev_library::generation::history(engine),
+        "dev.library.rollback" => crate::dev_library::generation::rollback(engine, params),
+        "dev.library.retired" => crate::dev_library::editor::retired(engine),
         "export.html" | "export.docx" => {
             let path = as_string(params, "path").ok_or_else(|| "serve path".to_string())?;
             let document: ExportDoc = params
@@ -1974,6 +1944,7 @@ pub fn dispatch_with_options(
                 .cloned()
                 .ok_or_else(|| "serve document".to_string())
                 .and_then(|value| serde_json::from_value(value).map_err(|e| format!("document: {e}")))?;
+            crate::dev_library::check_output(&engine.paths.resources_dir, Path::new(&path))?;
             let result = if method == "export.html" {
                 html::write(Path::new(&path), &document)?
             } else {
@@ -2052,6 +2023,7 @@ pub fn dispatch_with_options(
             crate::universal::validate(&document)?;
             let out = as_string(params, "out")
                 .ok_or_else(|| "serve out".to_string())?;
+            crate::dev_library::check_output(&engine.paths.resources_dir, Path::new(&out))?;
             let bytes = crate::export::universal_pdf::build_pdf(&document, 2.0)?;
             std::fs::write(&out, &bytes).map_err(|e| format!("scrittura PDF: {e}"))?;
             Ok(json!({ "ok": true, "path": out, "bytes": bytes.len() }))
@@ -2318,6 +2290,9 @@ mod tests {
         let root = project_root(&engine).unwrap();
         std::os::unix::fs::symlink(&outside, root.join("link")).unwrap();
         assert!(resolve_project_path(&engine, "link/evil.caadoc", true).is_err());
+        assert!(resolve_project_path(&engine, "link/new/file.caadoc", true).is_err());
+        assert!(resolve_output_path(&root, "link/new/test.pdf", true).is_err());
+        assert!(!outside.join("new").exists());
     }
 
     #[test]

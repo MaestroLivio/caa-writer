@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy, onMount, tick } from "svelte";
+  import type { LibraryQualityIssue } from "./lib/types";
   import { get } from "svelte/store";
   import { language } from "./lib/i18n";
   import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
@@ -150,6 +151,7 @@
   let universalDoc = $state<UniversalDocument | null>(null);
   let universalPath = $state<string | null>(null);
   let universalFromLibrary = $state(false);
+  let libraryReturnId = $state("");
   let universalReadOnly = $state(false);
   let resourceLayout = $state<LayoutDocument | null>(null);
   let showLayoutPreview = $state(false);
@@ -198,7 +200,7 @@
   let packagesOpen = $state(false);
   let developerMode = $state(false);
   let developerLibraryOpen = $state(false);
-  let developerLibraryEditing = $state(false);
+  let developerOrigin = $state<{ revision: string; path: string; relative: string; id: string } | null>(null);
   let libraryRefreshKey = $state(0);
   /// Pacchetti richiesti nella finestra del primo avvio (nessun download
   /// automatico: il Gestore pacchetti li mostra e l'utente decide).
@@ -1431,6 +1433,23 @@
     view = "editor";
   }
 
+  function leaveUniversal() {
+    view = libraryReturnId && libraryReturnId === universalDoc?.id ? "library" : "home";
+    libraryReturnId = "";
+    universalDoc = null;
+    developerOrigin = null;
+  }
+
+  function libraryCopy(doc: UniversalDocument): UniversalDocument {
+    return {...doc, id:"copy-" + crypto.randomUUID(),
+      metadata:{...doc.metadata, library_source_id:doc.id, origin_id:doc.id, origin_revision:doc.updated_at || doc.created_at}};
+  }
+
+  function recentSource(doc: UniversalDocument) {
+    const source = doc.metadata?.library_source_id;
+    return typeof source === "string" ? {librarySource:source, profileId:activeProfile?.id ?? "local"} : {};
+  }
+
   function openLibrary() {
     view = "library";
   }
@@ -1484,7 +1503,8 @@
     id: string,
     sourceType: string | null,
     readOnly = false,
-    quiet = false
+    quiet = false,
+    fromBrowser = false
   ): Promise<boolean> {
     if (!native) {
       if (!quiet) toast("La biblioteca universale richiede l'app desktop.", "warn");
@@ -1492,14 +1512,16 @@
     }
     try {
       const opened = await api.universalOpen(id, sourceType);
-      universalDoc = opened.document;
-      universalPath = opened.path;
-      universalFromLibrary = true;
+      developerOrigin = null;
+      const copy = fromBrowser && !readOnly && !userMode;
+      universalDoc = copy ? libraryCopy(opened.document) : opened.document;
+      libraryReturnId = fromBrowser ? universalDoc.id : "";
+      universalPath = copy ? null : opened.path;
+      universalFromLibrary = !copy;
       universalReadOnly = readOnly;
       docTitle = opened.document.title;
       view = userMode ? "universal" : "editor";
-      const stamp = await api.documentStamp(opened.path).catch(() => null);
-      docDiskStamp = stamp;
+      docDiskStamp = copy ? null : await api.documentStamp(opened.path).catch(() => null);
       return true;
     } catch (error) {
       if (!quiet) toast(error instanceof Error ? error.message : String(error), "error");
@@ -1511,7 +1533,7 @@
     developerLibraryOpen = true;
   }
 
-  async function openDeveloperDocument(path: string) {
+  async function openDeveloperDocument(path: string, issue?: LibraryQualityIssue) {
     if (!native) {
       toast("La modalità sviluppatore richiede l'app desktop.", "warn");
       return;
@@ -1522,10 +1544,14 @@
       universalPath = opened.path;
       universalFromLibrary = true;
       universalReadOnly = false;
-      developerLibraryEditing = true;
+      developerOrigin = { revision: opened.revision, path: opened.path, relative: path, id: opened.document.id };
       docTitle = opened.document.title;
       developerLibraryOpen = false;
       view = "editor";
+      if (issue?.page_id) {
+        await tick();
+        await universalEditorRef?.selectQualityIssue(issue.page_id, issue.element_id, issue.cell_id);
+      }
       const stamp = await api.documentStamp(opened.path).catch(() => null);
       docDiskStamp = stamp;
     } catch (error) {
@@ -1593,7 +1619,7 @@
     universalPath = path;
     universalFromLibrary = false;
     docTitle = document.title;
-    recordRecent({ path, title: docTitle, excerpt: plain.slice(0, 160) });
+    recordRecent({ path, title: docTitle, excerpt: plain.slice(0, 160), ...recentSource(document) });
     void clearRecoveryDraft();
     const stamp = await api.documentStamp(path).catch(() => null);
     docDiskStamp = stamp;
@@ -1604,17 +1630,20 @@
   async function saveUniversal(document: UniversalDocument) {
     if (!native) {
       toast("Il salvataggio richiede l'app desktop.", "warn");
-      return;
+      return false;
     }
-    if (developerLibraryEditing && universalPath) {
+    if (developerOrigin && developerOrigin.path === universalPath && developerOrigin.id === document.id) {
       try {
-        const result = await api.developerLibrarySave(document, universalPath);
+        const origin = developerOrigin;
+        const result = await api.developerLibrarySave(document, origin.relative, origin.revision);
+        if (developerOrigin === origin) origin.revision = result.revision;
         toast(`Documento della libreria aggiornato: ${result.entry.title}`, "info");
-        dirty = false;
+        docDiskStamp = await api.documentStamp(result.path).catch(() => null);
+        return true;
       } catch (error) {
         toast(error instanceof Error ? error.message : String(error), "error");
       }
-      return;
+      return false;
     }
     let path = universalPath;
     if (!path || universalFromLibrary || universalReadOnly) {
@@ -1623,14 +1652,16 @@
         defaultPath: await drivePath(activeProfile?.id, `${document.title || "documento"}.caadoc`),
         filters: [{ name: "Documento CAA Writer", extensions: ["caadoc"] }],
       });
-      if (!picked) return;
+      if (!picked) return false;
       path = picked as string;
     }
     try {
       await saveUniversalTo(document, path);
+      return true;
     } catch (error) {
       toast(error instanceof Error ? error.message : String(error), "error");
     }
+    return false;
   }
 
   async function saveUniversalPlayer(document: UniversalDocument) {
@@ -1714,8 +1745,17 @@
   }
 
   function editUniversalCopy() {
+    if (universalDoc && libraryReturnId === universalDoc.id && universalFromLibrary && universalPath) {
+      universalDoc = libraryCopy(universalDoc);
+      libraryReturnId = universalDoc.id;
+      universalPath = null;
+      docDiskStamp = null;
+      developerOrigin = null;
+      universalFromLibrary = false;
+    } else {
+      universalFromLibrary = true;
+    }
     universalReadOnly = false;
-    universalFromLibrary = true;
   }
 
   function openTemplate(templateId: string) {
@@ -1992,6 +2032,7 @@
           path,
           title: docTitle,
           excerpt: `${universalDoc.pages.length} pagine`,
+          ...recentSource(universalDoc),
         });
         loaded.warnings.forEach((warning) => toast(warning, "warn"));
         toast(`Aperto: ${docTitle}`, "info");
@@ -5185,7 +5226,14 @@
 {:else if view === "library"}
   {#key libraryRefreshKey}
     <LibraryBrowser
-      onOpen={(id, sourceType, readOnly) => void openUniversalDocument(id, sourceType, readOnly)}
+      onOpen={(id, sourceType, readOnly) => void openUniversalDocument(id, sourceType, readOnly, false, true)}
+      profileId={activeProfile?.id ?? "local"}
+      canEdit={!userMode}
+      onCopy={async path => {
+        if (userMode) return;
+        await loadFrom(path);
+        if (universalDoc && universalPath === path) libraryReturnId = universalDoc.id;
+      }}
       onClose={() => (view = "home")}
       {developerMode}
       onOpenDeveloperLibrary={openDeveloperLibrary}
@@ -5201,11 +5249,8 @@
     profile={activeProfile}
     onSave={saveUniversal}
     onSavePlayer={saveUniversalPlayer}
-    onClose={() => {
-      view = "home";
-      universalDoc = null;
-      developerLibraryEditing = false;
-    }}
+    fromLibraryResults={libraryReturnId === universalDoc.id}
+    onClose={leaveUniversal}
     onToast={toast}
     onSpeak={(text) => void speak(text)}
     onExport={exportUniversal}
@@ -5342,6 +5387,7 @@
     <main class="stage" aria-label="Area di scrittura">
       {#if universalDoc && !userMode}
         <div class="stage__unified">
+          {#key universalDoc.id}
           <UniversalEditor
             bind:this={universalEditorRef}
             document={universalDoc}
@@ -5350,11 +5396,8 @@
             profile={activeProfile}
             onSave={saveUniversal}
             onSavePlayer={saveUniversalPlayer}
-            onClose={() => {
-              view = "home";
-              universalDoc = null;
-              developerLibraryEditing = false;
-            }}
+            fromLibraryResults={libraryReturnId === universalDoc.id}
+            onClose={leaveUniversal}
             onToast={toast}
             onSpeak={(text) => void speak(text)}
             onExport={exportUniversal}
@@ -5378,6 +5421,7 @@
             }}
             uppercase={settings.uppercase}
           />
+          {/key}
         </div>
       {:else}
       {#if !native}
@@ -5651,6 +5695,10 @@
             universalEditorRef?.inspectorGridResize(deltaRows, deltaColumns)}
           onUniversalElementNumber={(field, value) =>
             universalEditorRef?.inspectorSetNumber(field, value)}
+          onUniversalSharePalette={async (ids, background) => {
+            if (!universalEditorRef) throw new Error("Editor non disponibile.");
+            return universalEditorRef.inspectorSharePalette(ids, background);
+          }}
           onUniversalElementStyle={(patch) => universalEditorRef?.inspectorSetStyle(patch)}
           onUniversalElementPatch={(patch) => universalEditorRef?.inspectorUpdate(patch)}
           onUniversalElementAnchor={(kind) => universalEditorRef?.inspectorAnchor(kind)}
@@ -5979,7 +6027,7 @@
 {#if developerLibraryOpen}
   <DeveloperLibrary
     onClose={() => (developerLibraryOpen = false)}
-    onEdit={(path) => void openDeveloperDocument(path)}
+    onEdit={(path, issue) => void openDeveloperDocument(path, issue)}
     onChanged={() => {
       libraryRefreshKey += 1;
       void refreshLibraryStats();

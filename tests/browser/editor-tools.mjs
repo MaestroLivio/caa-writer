@@ -1,0 +1,80 @@
+import {createServer} from "vite";
+import {createRequire} from "node:module";
+import assert from "node:assert/strict";
+const {chromium}=createRequire(import.meta.url)(process.argv[2] ?? "playwright-core");
+const server=await createServer({server:{host:"127.0.0.1",port:16597,strictPort:false},logLevel:"error"});
+let browser;
+try {
+  await server.listen();
+  browser=await chromium.launch();
+  const page=await browser.newPage({viewport:{width:375,height:720}});
+  const errors=[];
+  page.on("pageerror",e=>errors.push(e.message));
+  page.setDefaultTimeout(4500);
+  await page.goto(new URL("/tests/browser/editor-tools.html",server.resolvedUrls.local[0]).href);
+  const click=name=>page.getByRole("button",{name,exact:true}).click();
+  await click("Inserisci componente");
+  await page.getByRole("button",{name:/Coppia/}).click();
+  await page.getByLabel("Testo",{exact:true}).fill("Mela");
+  await page.getByLabel("Seconda parola").fill("Pera");
+  await page.evaluate(()=>window.mismatch=true);
+  await click("Confronta");
+  await page.getByRole("alert").waitFor();
+  assert.ok(await page.getByText("Applica modifiche").isDisabled());
+  await page.evaluate(()=>window.mismatch=false);
+  await click("Confronta");
+  await click("Applica modifiche");
+  assert.deepEqual(await page.evaluate(()=>window.ops),[{op:"insert_component",page:"p",id:"pair-1",preset:"pair",text:"Mela",second:"Pera",x_mm:15,y_mm:15}]);
+  await click("Aspetto e guida");
+  await click("Carta");
+  await page.locator("select").selectOption("selection");
+  await click("Confronta");
+  await page.getByText("Applica modifiche").waitFor();
+  await page.getByPlaceholder("Es. Scegli una carta").fill("Scegli");
+  assert.equal(await page.getByText("Applica modifiche").count(),0);
+  await click("Confronta");
+  await click("Applica modifiche");
+  assert.deepEqual(await page.evaluate(()=>window.ops.map(o=>o.id)),["e0","e1","e0"]);
+  await click("Prova utilizzatore");
+  await click("1 · Pane");
+  await page.getByText("Pane",{exact:true}).waitFor();
+  await click("3 · Esterno");
+  await page.getByText("Azione esterna disattivata in prova.").waitFor();
+  await page.keyboard.press("Escape");
+  await click("Prova utilizzatore");
+  await page.getByText("Scegli una voce per provare l’attività.").waitFor();
+  assert.equal(await page.locator("dialog").evaluate(n=>n.scrollWidth>n.clientWidth),false);
+  const book=page.getByRole("button",{name:/Libro/});
+  await book.press("Enter");
+  assert.equal(await book.getAttribute("aria-pressed"),"true");
+  await click("Successiva");
+  const pen=page.getByRole("button",{name:/Penna/});
+  assert.equal(await pen.getAttribute("aria-pressed"),"false");
+  await pen.press("Space");
+  await click("Precedente");
+  assert.equal(await book.getAttribute("aria-pressed"),"true");
+  await book.press("Space");
+  assert.equal(await book.getAttribute("aria-pressed"),"false");
+  await click("Successiva");
+  assert.equal(await pen.getAttribute("aria-pressed"),"true");
+  await click("Ricomincia");
+  await click("Successiva");
+  assert.equal(await pen.getAttribute("aria-pressed"),"false");
+  const playback=await page.evaluate(async()=>{
+    const {play}=await import("/src/lib/universal/player.ts");
+    const a={id:"a",metadata:{group:"g",correct:false},text:"A",action:{type:"toggle"}};
+    const b={...a,id:"b",metadata:{group:"g",correct:true}};
+    const doc={pages:[{id:"one",is_home:true,elements:[a,b]},{id:"two",elements:[]}]};
+    let state={index:0,history:[],message:[],feedback:null,toggled:[]};
+    function use(item){state=play(doc,state,item,item.id);return state}
+    const click=type=>use({action:{type,target_page:"two"},text:"Parola"});
+    const result=[use(a).feedback.ok,use(b).feedback.ok,state.toggled,
+      click("append").message.length,click("speak").speech,click("clear").message.length,
+      click("navigate").index,click("back").index,click("navigate").index,click("home").index,
+      click("open_document").notice];
+    return result;
+  });
+  assert.deepEqual(playback,[false,true,["b"],1,"Parola",0,1,0,1,0,"Azione esterna disattivata in prova."]);
+  assert.deepEqual(errors,[]);
+  console.log("OK confronto, selezione, ordine, isolamento, reset, 375 px");
+} finally { await browser?.close(); await server.close(); }

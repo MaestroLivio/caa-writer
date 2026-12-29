@@ -428,7 +428,7 @@ dependencies = [
 
 [[package]]
 name = "caa-writer"
-version = "0.19.2"
+version = "0.20.0"
 dependencies = [
  "base64 0.22.1",
  "clap",
@@ -436,6 +436,7 @@ dependencies = [
  "getrandom 0.3.4",
  "image",
  "keyring",
+ "libc",
  "libloading 0.8.9",
  "ort",
  "ort-sys",

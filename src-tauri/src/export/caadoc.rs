@@ -41,8 +41,18 @@ pub fn save(
 fn save_checked(
     path: &Path,
     payload: &DocumentPayload,
-    attributions: &[AttributionEntry],
+    attributions: &(impl serde::Serialize + ?Sized),
+    before_write: impl FnMut(&str) -> Result<(), String>,
+) -> Result<ExportResult, String> {
+    save_extended(path,payload,attributions,before_write,None)
+}
+
+fn save_extended(
+    path: &Path,
+    payload: &DocumentPayload,
+    attributions: &(impl serde::Serialize + ?Sized),
     mut before_write: impl FnMut(&str) -> Result<(), String>,
+    originals: Option<(&serde_json::Value,&serde_json::Value)>,
 ) -> Result<ExportResult, String> {
     // Il temporaneo esclusivo impedisce a due processi di scrivere insieme.
     // Dopo un arresto anomalo conserviamo l'eventuale copia da recuperare.
@@ -65,7 +75,7 @@ fn save_checked(
             write_entry(&mut zip, name, content, options)
         };
 
-        let manifest = json!({
+        let mut manifest = json!({
             "format": FORMAT_NAME,
             "version": FORMAT_VERSION,
             "created_at": now_iso(),
@@ -76,9 +86,16 @@ fn save_checked(
             "preferences": payload.preferences.len(),
             "license": "CC BY-NC-SA 4.0 (contenuti originali) — i pittogrammi di terzi conservano la licenza d'origine",
         });
+        if let Some(fields)=originals.and_then(|pair|pair.0.as_object()) {
+            for (k,v) in fields {
+                if k == "created_at" || manifest.get(k).is_none() {
+                    manifest[k] = v.clone();
+                }
+            }
+        }
         entry("manifest.json", &manifest.to_string())?;
 
-        let document = json!({
+        let mut document = json!({
             "title": payload.title,
             "content": payload.content,
             "plain_text": payload.plain_text,
@@ -87,6 +104,13 @@ fn save_checked(
             "universal": payload.universal,
             "saved_at": now_iso(),
         });
+        if let Some(fields)=originals.and_then(|pair|pair.1.as_object()) {
+            for (k,v) in fields {
+                if document.get(k).is_none() {
+                    document[k] = v.clone();
+                }
+            }
+        }
         entry("document.json", &document.to_string())?;
         entry(
             "preferences.json",
@@ -319,6 +343,26 @@ mod tests {
     }
 
     #[test]
+    fn editor_copy_preserves_nonempty_credits_and_manual_preferences() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("source.caadoc");
+        let copy = dir.path().join("copy.caadoc");
+        let data = payload();
+        let credits = json!([{"symbol_id":"core.fruit.peach","author":"Test","extra":["note"]}]);
+        save_extended(&source, &data, &credits, |_| Ok(()),Some((&json!({"extra":42}),&json!({"extra":"ok"})))).unwrap();
+        let loaded = load(&source).unwrap();
+        save_editor(&source, &copy, loaded, data.universal.clone().unwrap(), vec![]).unwrap();
+        let actual = load(&copy).unwrap();
+        assert_eq!(actual.assets[0].svg, data.assets[0].svg);
+        assert!(actual.preferences[0].locked);
+        let mut archive = ZipArchive::new(File::open(copy).unwrap()).unwrap();
+        let saved: serde_json::Value = read_json_entry(&mut archive, "licenses.json").unwrap();
+        assert_eq!(saved, credits);
+        assert_eq!(read_json_entry::<serde_json::Value>(&mut archive,"manifest.json").unwrap()["extra"],42);
+        assert_eq!(read_json_entry::<serde_json::Value>(&mut archive,"document.json").unwrap()["extra"],"ok");
+    }
+
+    #[test]
     fn interrupted_save_preserves_previous_document() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("test.caadoc");
@@ -328,7 +372,7 @@ mod tests {
         data.plain_text = "Nuova versione".into();
         for failure in ["manifest.json", "document.json", "preferences.json", "licenses.json",
                         "plain.txt", "assets/symbols/core.fruit.peach.svg", "finish"] {
-            let result = save_checked(&path, &data, &[], |name| {
+            let result = save_checked(&path, &data, &[] as &[AttributionEntry], |name| {
                 if name == failure { Err("errore simulato".into()) } else { Ok(()) }
             });
             assert!(result.is_err(), "{failure}");
@@ -358,7 +402,7 @@ mod tests {
     fn concurrent_save_cannot_truncate_another_writer() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("test.caadoc");
-        save_checked(&path, &payload(), &[], |name| {
+        save_checked(&path, &payload(), &[] as &[AttributionEntry], |name| {
             if name == "document.json" {
                 assert!(save(&path, &payload(), &[]).is_err());
             }
@@ -477,4 +521,52 @@ mod tests {
         zip.finish().unwrap();
         assert!(load(&path).is_err());
     }
+}
+
+/// Mantiene crediti, preferenze e asset incorporati anche quando la GUI
+/// restituisce solo il modello universale.
+pub(crate) fn save_editor(
+    source: &Path,
+    path: &Path,
+    loaded: LoadedDocument,
+    universal: serde_json::Value,
+    additions: Vec<DocumentAsset>,
+) -> Result<(), String> {
+    if !loaded.warnings.is_empty() {
+        return Err(loaded.warnings.join(", "));
+    }
+    let mut archive = ZipArchive::new(File::open(source).map_err(|e| e.to_string())?)
+        .map_err(|e| e.to_string())?;
+    let credits: serde_json::Value = serde_json::from_str(&entry_text(&mut archive, "licenses.json")?)
+        .map_err(|e| format!("Licenze illeggibili: {e}"))?;
+    let known = ["manifest.json", "document.json", "plain.txt", "licenses.json", "preferences.json"];
+    if archive.len() != known.len() + loaded.assets.len()
+        || known.iter().any(|name| archive.by_name(name).is_err())
+    {
+        return Err("Archivio con voci aggiuntive o mancanti: modifica sospesa".into());
+    }
+    let original_manifest: serde_json::Value = read_json_entry(&mut archive,"manifest.json").ok_or("Manifest illeggibile")?;
+    let original_document: serde_json::Value = read_json_entry(&mut archive,"document.json").ok_or("Documento illeggibile")?;
+    drop(archive);
+    let mut assets = loaded.assets;
+    for asset in additions {
+        if let Some(old) = assets.iter().find(|old| old.symbol_id == asset.symbol_id) {
+            if old.svg != asset.svg || old.png_base64 != asset.png_base64 {
+                return Err(format!("Asset in conflitto con l’originale: {}", asset.symbol_id));
+            }
+        } else {
+            assets.push(asset);
+        }
+    }
+    let payload = DocumentPayload {
+        title: loaded.title,
+        content: loaded.content,
+        plain_text: loaded.plain_text,
+        settings: loaded.settings,
+        assets,
+        preferences: loaded.preferences,
+        layout: loaded.layout,
+        universal: Some(universal),
+    };
+    save_extended(path, &payload, &credits, |_| Ok(()), Some((&original_manifest,&original_document))).map(|_| ())
 }

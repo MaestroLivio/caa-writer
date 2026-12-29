@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { play, playable, playLabel, readingSequence } from "../universal/player";
+  import EditorTools from "./EditorTools.svelte";
+  import SymbolReview from "./SymbolReview.svelte";
   import { onDestroy, onMount, tick } from "svelte";
   import type { ComponentProps } from "svelte";
   import { api, isTauri } from "../api";
@@ -19,10 +22,9 @@
   import type { CaaToken } from "../types";
   import type {
     Alternative,
-    OnlineResult,
     Profile,
     RenderedDocument,
-    RenderedElement,
+    RenderedElement, RenderedGridCell,
     RenderedPage,
     UniversalCommand,
     UniversalDocument,
@@ -39,9 +41,10 @@
     path?: string | null;
     readOnly?: boolean;
     profile?: Profile | null;
-    onSave: (document: UniversalDocument) => Promise<void>;
+    onSave: (document: UniversalDocument) => Promise<boolean>;
     onSavePlayer?: (document: UniversalDocument) => Promise<void>;
     onClose: () => void;
+    fromLibraryResults?: boolean;
     onToast: (message: string, kind?: "info" | "warn" | "error") => void;
     onSpeak: (text: string) => void;
     onExport?: (document: UniversalDocument, format: "html" | "svg" | "pdf" | "png" | "docx" | "pptx") => Promise<void>;
@@ -82,6 +85,7 @@
     onSave,
     onSavePlayer,
     onClose,
+    fromLibraryResults = false,
     onToast,
     onSpeak,
     onExport,
@@ -217,17 +221,20 @@
   });
   let busy = $state(false);
   let saving = $state(false);
-  let searchQuery = $state("");
-  let searchResults = $state<Alternative[]>([]);
-  let onlineResults = $state<Array<OnlineResult & { thumb?: string }>>([]);
-  let onlineBusy = $state(false);
-  let onlineNote = $state("");
-  let searchBusy = $state(false);
   let history: UniversalDocument[] = [];
   let redoStack: UniversalDocument[] = [];
   let message = $state<{ id: string; text: string; svg: string | null }[]>([]);
   let pageHistory = $state<number[]>([]);
-  let toggled = $state<string[]>([]);
+  let marks = $state<Record<number, string[]>>({});
+  const toggled = $derived(marks[pageIndex] ?? []);
+  const markCount = $derived(Object.values(marks).reduce((sum, ids) => sum + ids.length, 0));
+  $effect(() => {
+    if (mode === "edit") {
+      marks = {};
+      feedback = null;
+      pageHistory = [];
+    }
+  });
   let feedback = $state<{ text: string; ok: boolean } | null>(null);
   let zoom = $state(0.78);
   let dirty = $state(false);
@@ -397,7 +404,15 @@
       }
       return;
     }
+    const styleTargets = pageNow.elements
+      .filter(item => item.kind === element.kind && item.id !== element.id)
+      .map(item => ({
+        id: item.id, label: item.text?.trim().slice(0, 60) || item.kind,
+        reason: item.locked ? "Bloccato" : !item.visible ? "Nascosto" : "",
+      }));
     const signature = JSON.stringify({
+      pageId: pageNow.id,
+      styleTargets,
       id: element.id,
       text: element.text,
       spoken: element.spoken_text,
@@ -411,13 +426,15 @@
       locked: element.locked,
       opacity: element.opacity,
       style: element.style,
-      cell: cell?.id ?? null,
+      cell: cell ? [cell.id, cell.text, cell.spoken_text, cell.symbol_id, cell.image_asset, cell.svg] : null,
       symbol: element.symbol_id,
       image: Boolean(element.image_asset),
     });
     if (signature === selectionSignature) return;
     selectionSignature = signature;
     onElementSelection?.({
+      pageId: pageNow.id,
+      styleTargets,
       element,
       rendered: renderedElement,
       cell,
@@ -579,9 +596,22 @@
     }, 600);
   }
 
+  let playerStage: HTMLElement;
+  async function focusPage() {
+    await tick();
+    if (mode !== "play" || !playerStage?.isConnected) return;
+    playerStage.scrollTo(0, 0);
+    playerStage.focus({preventScroll:true});
+  }
+
   function selectPage(index: number) {
     if (index === pageIndex) return;
     syncTextPage();
+    if (mode === "play") {
+      pageHistory = [...pageHistory, pageIndex];
+      void focusPage();
+      feedback = null;
+    }
     pageIndex = index;
   }
 
@@ -706,12 +736,21 @@
         item.flow.columns > 1
           ? (flowW - item.flow.gap_mm * (item.flow.columns - 1)) / item.flow.columns
           : flowW;
-      const gridW =
-        (pageW - 2 * margin - item.grid.gap_mm * Math.max(0, item.grid.columns - 1)) /
-        Math.max(1, item.grid.columns);
-      const gridH =
-        (pageH - 2 * margin - item.grid.gap_mm * Math.max(0, item.grid.rows - 1)) /
-        Math.max(1, item.grid.rows);
+      const g = item.grid;
+      const axis = (length:number, origin:number|null|undefined, extent:number|null|undefined,
+        align:string|undefined, count:number, weights?:number[]) => {
+        const start = Math.max(margin, origin ?? margin);
+        const available = Math.max(1, length - margin - start);
+        const size = extent && extent > 0 ? Math.min(extent,available) : available;
+        const offset = align==="center" || align==="middle" ? 0.5 : align==="right" || align==="bottom" ? 1 : 0;
+        const {sizes,offsets} = axisSizes(size, Math.max(0,g.gap_mm), count, weights);
+        return (i:number,span:number) => [
+          start + (available-size)*offset + offsets[i],
+          sizes.slice(i,i+span).reduce((a,b)=>a+b,0) + g.gap_mm*(span-1)
+        ];
+      };
+      const gridX = axis(pageW,g.origin_x_mm,g.content_width_mm,g.align,g.columns,g.column_widths);
+      const gridY = axis(pageH,g.origin_y_mm,g.content_height_mm,g.valign,g.rows,g.row_heights);
       const elements = [...item.elements]
         .sort((a, b) => a.z - b.z || a.y_mm - b.y_mm || a.x_mm - b.x_mm)
         .map((element) => {
@@ -764,10 +803,13 @@
             const row = Math.min(element.row, Math.max(0, item.grid.rows - 1));
             const spanCols = Math.max(1, Math.min(element.column_span, item.grid.columns - column));
             const spanRows = Math.max(1, Math.min(element.row_span, item.grid.rows - row));
-            w = gridW * spanCols + item.grid.gap_mm * Math.max(0, spanCols - 1);
-            h = gridH * spanRows + item.grid.gap_mm * Math.max(0, spanRows - 1);
-            x = margin + column * (gridW + item.grid.gap_mm);
-            y = margin + row * (gridH + item.grid.gap_mm);
+            if (!element.absolute) {
+              [x,w] = gridX(column,spanCols);
+              [y,h] = gridY(row,spanRows);
+            } else {
+              if (w <= 0) w = Math.min(120,pageW - 2*margin);
+              if (h <= 0) h = textHeight(element);
+            }
           } else if (w <= 0) {
             w = Math.min(120, pageW - 2 * margin);
             h = h <= 0 ? textHeight(element) : h;
@@ -943,7 +985,7 @@
     }
   }
 
-  async function apply(commands: UniversalCommand[], label: string) {
+  async function apply(commands: UniversalCommand[], label: string, paginate = true) {
     if (commands.length === 0) return;
     if (!isTauri()) {
       onToast("La modifica del documento richiede l'app desktop.", "warn");
@@ -962,7 +1004,7 @@
       onDirtyChange?.(true);
       if (!doc.pages[pageIndex]) pageIndex = Math.max(0, doc.pages.length - 1);
       if (label) onToast(label, "info");
-      if (!commands.some((command) => command.op === "add_page")) {
+      if (paginate && !commands.some((command) => command.op === "add_page")) {
         setTimeout(() => void autoPaginateFlow(), 0);
       }
     } catch (error) {
@@ -1535,12 +1577,7 @@
 
   function setCellText(cellId: string, value: string) {
     if (!selectedElement?.grid || !docPage) return;
-    const cells = selectedElement.grid.cells.map((cell) =>
-      cell.id === cellId ? { ...cell, text: value } : cell
-    );
-    updateElement(selectedElement.id, {
-      grid: { ...selectedElement.grid, cells },
-    });
+    void apply([{ op: "update_grid_cell", page: docPage.id, id: selectedElement.id, cell_id: cellId, text: value }], "Testo aggiornato.", false);
   }
 
   function clearGridCells() {
@@ -1560,74 +1597,8 @@
     });
   }
 
-  async function searchSymbol() {
-    const query = searchQuery.trim();
-    if (!query) return;
-    if (!isTauri()) {
-      onToast("La ricerca dei pittogrammi richiede l'app desktop.", "warn");
-      return;
-    }
-    searchBusy = true;
-    onlineResults = [];
-    onlineNote = "";
-    try {
-      const result = await api.searchSymbols(query, 18, 0, null, false);
-      searchResults = result.items;
-      if (result.items.length === 0) await searchOnlineSymbols(query);
-    } finally {
-      searchBusy = false;
-    }
-  }
-
-  async function searchOnlineSymbols(query: string) {
-    onlineBusy = true;
-    try {
-      const response = await api.searchOnlinePictograms([query], false);
-      const items = response.results.slice(0, 12);
-      const withThumbs = await Promise.all(
-        items.map(async (item) => {
-          let thumb: string | undefined;
-          try {
-            thumb = await api.onlineThumbnail(item.thumbnail_url ?? item.image_url);
-          } catch {
-            thumb = undefined;
-          }
-          return { ...item, thumb };
-        })
-      );
-      onlineResults = withThumbs;
-      onlineNote =
-        response.warnings[0] ??
-        (withThumbs.length > 0
-          ? "Risultati da API pubblica: scegli un simbolo per salvarlo offline."
-          : "Nessun risultato online.");
-    } catch (error) {
-      onlineNote = error instanceof Error ? error.message : String(error);
-    } finally {
-      onlineBusy = false;
-    }
-  }
-
-  async function useOnlineResult(result: OnlineResult) {
-    if (!isTauri() || !selectedId) return;
-    onlineBusy = true;
-    try {
-      const alternative = await api.saveOnlinePictogram(
-        result,
-        searchQuery.trim() || result.title,
-        "Ricerca online"
-      );
-      applySymbol(alternative);
-      onlineResults = [];
-      onlineNote = "";
-    } catch (error) {
-      onToast(error instanceof Error ? error.message : String(error), "error");
-    } finally {
-      onlineBusy = false;
-    }
-  }
-
   function applySymbol(alternative: Alternative) {
+    if (selectedElement?.locked || (!alternative.svg && !alternative.image)) return;
     if (!docPage || !selectedId || !selectedElement) return;
     if (selectedCell && selectedElement.grid) {
       const cells = clone(selectedElement.grid.cells);
@@ -1671,8 +1642,6 @@
           : { text: alternative.label, spoken_text: selectedElement.spoken_text || alternative.label }),
       });
     }
-    searchResults = [];
-    searchQuery = "";
   }
 
   const thumbPct = (value: number, total: number) => (total > 0 ? (value / total) * 100 : 0);
@@ -1794,80 +1763,16 @@
   }
 
   // ---------------------------------------------------------------- player
-  function goToPage(target: string) {
-    const index = doc.pages.findIndex((item) => item.id === target);
-    if (index < 0) return;
-    pageHistory = [...pageHistory, pageIndex];
-    pageIndex = index;
-    toggled = [];
-    feedback = null;
-  }
-
-  function playAction(element: RenderedElement | { action?: any; spoken_text?: string; text?: string; id?: string }) {
-    const action = element.action?.type ?? "append";
-    if (action === "toggle") {
-      const id = element.id ?? "";
-      if (!id) return;
-      const source = docPage?.elements.find((item) => item.id === id);
-      const metadata = (source?.metadata ?? {}) as Record<string, unknown>;
-      const group = typeof metadata.group === "string" ? metadata.group : null;
-      if (group) {
-        const groupIds = new Set(
-          (docPage?.elements ?? [])
-            .filter((item) => (item.metadata as Record<string, unknown> | undefined)?.group === group)
-            .map((item) => item.id)
-        );
-        toggled = toggled.filter((item) => !groupIds.has(item));
-      }
-      toggled = toggled.filter((item) => item !== id);
-      toggled = [...toggled, id];
-      if (typeof metadata.correct === "boolean") {
-        const message =
-          typeof metadata.feedback === "string" ? metadata.feedback : element.spoken_text || element.text || "";
-        feedback = {
-          ok: metadata.correct,
-          text: metadata.correct ? `Corretto: ${message}` : `Riprova: ${message}`,
-        };
-      }
-      const spoken = element.spoken_text || "";
-      if (spoken) onSpeak(spoken);
-      return;
-    }
-    if (action === "navigate" && element.action?.target_page) {
-      goToPage(element.action.target_page);
-      return;
-    }
-    if (action === "back") {
-      const previous = pageHistory[pageHistory.length - 1];
-      if (previous !== undefined) {
-        pageHistory = pageHistory.slice(0, -1);
-        pageIndex = previous;
-      }
-      return;
-    }
-    if (action === "home") {
-      const home = doc.pages.findIndex((item) => item.is_home);
-      if (home >= 0) {
-        pageHistory = [...pageHistory, pageIndex];
-        pageIndex = home;
-      }
-      return;
-    }
-    if (action === "clear") {
-      message = [];
-      return;
-    }
-    const text = element.spoken_text || element.text || "";
-    if (action === "speak") {
-      onSpeak(text);
-      return;
-    }
-    message = [...message, { id: `${Date.now()}-${message.length}`, text, svg: (element as RenderedElement).svg ?? null }];
-  }
-
-  function playCell(cell: { action?: any; spoken_text?: string; text?: string; svg?: string | null }, event: Event) {
-    event.stopPropagation();
-    playAction(cell as any);
+  function playAction(element: RenderedElement | RenderedGridCell, key = element.id) {
+    const next = play(rendered, {index:pageIndex,history:pageHistory,toggled,marks,feedback,message}, element, key);
+    if (pageIndex !== next.index) void focusPage();
+    pageIndex = next.index;
+    pageHistory = next.history;
+    marks = next.marks ?? {};
+    feedback = next.feedback;
+    message = next.message;
+    if (next.speech) onSpeak(next.speech);
+    if (next.notice) onToast(next.notice, "warn");
   }
 
   function speakMessage() {
@@ -2157,7 +2062,7 @@
     const background = element.style.background || "transparent";
     const border =
       element.style.border_width && element.style.border_width > 0
-        ? `${element.style.border_width}px ${element.style.border_style || "solid"} ${element.style.border_color || "#9aa7bb"}`
+        ? `${element.style.border_width}mm ${element.style.border_style || "solid"} ${element.style.border_color || "#9aa7bb"}`
         : "none";
     return [
       `left:${previewX}mm`,
@@ -2300,10 +2205,14 @@
   function save() {
     syncTextPage();
     saving = true;
-    void onSave(doc).finally(() => {
+    const submitted = JSON.stringify(doc);
+    void onSave(JSON.parse(submitted)).then(saved => {
+      if (saved && JSON.stringify(doc) === submitted) {
+        dirty = false;
+        onDirtyChange?.(false);
+      }
+    }).catch(error => onToast(String(error), "error")).finally(() => {
       saving = false;
-      dirty = false;
-      onDirtyChange?.(false);
     });
   }
 
@@ -2363,6 +2272,27 @@
     setNumber(field, value);
   }
 
+  export async function inspectorSharePalette(ids: string[], background?: string) {
+    const source = selectedElement;
+    if (!source || !docPage || busy || selectedCell) throw new Error("Selezione non disponibile.");
+    const page = docPage.id;
+    const snapshot = JSON.stringify(doc);
+    const { color, border_color, border_width, border_radius, border_style } = source.style;
+    const style = background ? { background } : {
+      background: source.style.background || "transparent", color: color || "#111111",
+      border_color: border_color || "transparent", border_width, border_radius, border_style,
+    };
+    const draft = await api.documentDesignPreview(doc, page, ids, style);
+    return {
+      ...draft,
+      apply: async () => {
+        if (busy || selectedCell || selectedElement?.id !== source.id || docPage?.id !== page || JSON.stringify(doc) !== snapshot)
+          throw new Error("Documento o proposta cambiati. Ripeti l’anteprima.");
+        await apply(draft.commands, "Stile applicato. Puoi annullare in un passaggio.", false);
+      },
+    };
+  }
+
   export function inspectorSetStyle(patch: Partial<UniversalStyle>) {
     setStyle(patch);
   }
@@ -2390,13 +2320,8 @@
   }
 
   export function inspectorSetCellSpoken(value: string) {
-    if (!selectedElement?.grid || !selectedCell) return;
-    const cells = selectedElement.grid.cells.map((cell) =>
-      cell.id === selectedCell.id ? { ...cell, spoken_text: value } : cell
-    );
-    updateElement(selectedElement.id, {
-      grid: { ...selectedElement.grid, cells },
-    });
+    if (!selectedElement?.grid || !selectedCell || !docPage) return;
+    void apply([{ op: "update_grid_cell", page: docPage.id, id: selectedElement.id, cell_id: selectedCell.id, spoken_text: value }], "Voce aggiornata.", false);
   }
 
   /// Aspetto della singola cella (testo, sfondo, bordo, spaziatura). La cella
@@ -2425,6 +2350,34 @@
   export function inspectorEditCellCaA(cellId?: string) {
     const target = cellId ?? selectedCellId;
     if (target) editCellCaA(target);
+  }
+
+  export async function selectQualityIssue(pageId: string, elementId: string | null, cellId: string | null) {
+    const index = doc.pages.findIndex(item => item.id === pageId);
+    if (index < 0) {
+      onToast("Pagina non più presente. Ripeti la verifica.", "warn");
+      return;
+    }
+    selectPage(index);
+    await tick();
+    if (!elementId) return;
+    const element = docPage?.elements.find(item => item.id === elementId);
+    if (!element || (cellId && !element.grid?.cells.some(cell => cell.id === cellId))) {
+      onToast("Elemento cambiato. Ripeti la verifica.", "warn");
+      return;
+    }
+    inspectorSelectElement(elementId);
+    selectedCellId = cellId;
+    await tick();
+    const selector = '[data-editor-id="' + CSS.escape(elementId) + '"]'
+      + (cellId ? ' [data-cell-id="' + CSS.escape(cellId) + '"]' : "");
+    const target = document.querySelector<HTMLElement>(selector);
+    if (target) {
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
+    } else {
+      onToast("Selezione disponibile nell’ispettore. Il contenuto non è visibile sulla pagina.", "warn");
+    }
   }
 
   export function inspectorSelectElement(id: string) {
@@ -2807,26 +2760,32 @@
 
 {#snippet elementLayer(elements: RenderedElement[])}
   <div class="ueditor__freelayer">
-              {#each elements as element (element.id)}
+              {#each (mode === "play" ? readingSequence(elements) : elements) as element (element.id)}
                 {#if element.visible}
+                  {@const interactive = mode === "play" && playable(element)}
                   <div
                     class="uel"
+                    data-editor-id={element.id}
                     class:uel--selected={(selectedId === element.id || extraSelected.includes(element.id)) && mode === "edit"}
+                    class:uel--cut={element.metadata?.cut_zone === true}
                     class:uel--locked={element.locked}
                     class:uel--symbol={element.kind === "symbol"}
                     class:uel--button={element.kind === "button"}
                     class:uel--speech={element.kind === "speech"}
                     class:uel--toggle={element.action?.type === "toggle"}
                     class:uel--on={toggled.includes(element.id)}
+                    aria-pressed={mode==="play" && element.action?.type==="toggle" && !element.cells?.length ? toggled.includes(element.id) : undefined}
                     class:uel--behind={element.disposition === "behind"}
                     class:uel--front={element.disposition === "front"}
                     class:uel--wrap={element.disposition === "wrap_left" || element.disposition === "wrap_right"}
                     data-action={element.action?.type ?? ""}
                     style={elementStyle(element)}
-                    role={mode === "play" ? "button" : "group"}
-                    tabindex={mode === "play" ? 0 : -1}
+                    role={interactive ? "button" : "group"}
+                    aria-label={mode === "play" && (interactive || !element.text) ? playLabel(element) || undefined : undefined}
+                    tabindex={interactive ? 0 : -1}
                     onclick={(event) => select(element, event)}
                     onkeydown={(event) => {
+                      if (event.target !== event.currentTarget) return;
                       if (event.key === "Enter" || event.key === " ") {
                         event.preventDefault();
                         select(element);
@@ -2844,6 +2803,10 @@
                             {@const cellCaa = storedCaaText(cell)}
                             <button
                               class="uel__cell"
+                              disabled={mode==="play" && !playable(cell)}
+                              aria-label={mode==="play" ? playLabel(cell) || undefined : undefined}
+                              aria-pressed={mode==="play" && cell.action?.type==="toggle" ? toggled.includes(element.id+"/"+cell.id) : undefined}
+                              data-cell-id={cell.id}
                               style={`left:${cell.x_mm}mm;top:${cell.y_mm}mm;width:${cell.w_mm}mm;height:${cell.h_mm}mm;background:${cell.style.background || "transparent"};border:${(cell.style.border_style === "none" ? 0 : cell.style.border_width) || 0}mm ${cell.style.border_style && cell.style.border_style !== "none" ? cell.style.border_style : "solid"} ${cell.style.border_color || "#9aa7bb"};border-radius:${cell.style.border_radius || 0}mm;padding:${cell.style.padding_mm || 0}mm;box-sizing:border-box;font-size:${cell.style.font_size || 3.2}mm;color:${cell.style.color || "#111"};`}
                               onpointerdown={(event) => event.stopPropagation()}
                               ondblclick={(event) => {
@@ -2853,7 +2816,7 @@
                                 editCellCaA(cell.id);
                               }}
                               onclick={(event) => {
-                                if (mode === "play") playCell(cell, event);
+                                if (mode === "play") { event.stopPropagation(); playAction(cell, element.id + "/" + cell.id); }
                                 else {
                                   event.stopPropagation();
                                   selectedId = element.id;
@@ -2998,7 +2961,7 @@
 <div class="ueditor" class:ueditor--play={mode === "play"} data-profile-size={profile?.accessibility?.large_symbols ? "large" : "normal"}>
   {#if !embedded}
   <header class="ueditor__bar">
-    <button class="btn" onclick={onClose}>← Home</button>
+    <button class="btn" onclick={onClose}>{fromLibraryResults ? "← Risultati" : "← Home"}</button>
     <input class="ueditor__title" value={doc.title} aria-label="Titolo del documento" onchange={(event) => { onTitleChange?.(event.currentTarget.value); void apply([{ op: "update_document", patch: { title: event.currentTarget.value } }], "Titolo aggiornato."); }} readonly={mode === "play"} />
     <span class="ueditor__badge">{doc.kind}</span>
     <span class="ueditor__badge">{doc.pages.length} pagine</span>
@@ -3035,18 +2998,32 @@
       {#if onToggleFullscreen}
         <button class="btn" onclick={onToggleFullscreen}>Schermo intero</button>
       {/if}
-      <button class="btn" onclick={() => (pageHistory = [...pageHistory, pageIndex], pageIndex = Math.max(0, doc.pages.findIndex((p) => p.is_home)))}>Home pagina</button>
+      <button class="btn" onclick={() => selectPage(Math.max(0, doc.pages.findIndex((p) => p.is_home)))}>Home pagina</button>
     {/if}
   </header>
   {/if}
 
-  {#if readOnly && canEdit}
+  {#if fromLibraryResults && embedded}
+    <div class="ueditor__preview">
+      <button class="btn" disabled={busy} onclick={() => {
+        if (!dirty || confirm("Tornare ai risultati e scartare le modifiche non salvate?")) onClose();
+      }}>← Risultati</button>
+      <span>{readOnly ? "Materiale della libreria" : "Copia personale"}</span>
+      {#if readOnly && canEdit}<button class="btn btn--solid" onclick={onEdit}>Personalizza una copia</button>{/if}
+      <button class="btn" onclick={printDocument}>Stampa</button>
+    </div>
+  {:else if readOnly && canEdit}
     <div class="ueditor__preview">
       <span>Anteprima non modificabile.</span>
       <button class="btn btn--solid" onclick={onEdit}>Modifica layout e contenuti</button>
     </div>
   {/if}
 
+  {#if !readOnly && mode === "edit" && isTauri()}
+    <EditorTools {doc} {rendered} {localRender} {pageIndex} {busy} {onSpeak}
+      ids={selectedId ? [selectedId,...extraSelected] : []}
+      commit={commands=>void apply(commands,"Aspetto e guida aggiornati.",false)}/>
+  {/if}
   <div class="ueditor__body" class:ueditor__body--nopages={!pagesOpen} class:ueditor__body--noprops={embedded}>
     {#if !pagesOpen}
       <button
@@ -3079,6 +3056,8 @@
       {#each rendered.pages as item (item.id)}
         <button
           class="thumb"
+          aria-current={item.index === pageIndex ? "page" : undefined}
+          aria-label={`Pagina ${item.index+1} · ${item.title || doc.title}`}
           class:thumb--active={item.index === pageIndex}
           onclick={() => selectPage(item.index)}
           title={item.title}
@@ -3162,6 +3141,9 @@
     {/if}
 
     <main
+      bind:this={playerStage}
+      tabindex="-1"
+      aria-label={mode === "play" ? `Pagina ${pageIndex+1} di ${rendered.pages.length} · ${page?.title || doc.title}` : undefined}
       class="ueditor__stage"
       class:ueditor__stage--play={mode === "play"}
       onwheel={handleWheel}
@@ -3261,7 +3243,7 @@
             aria-label={`${page.title} (${page.width_mm}×${page.height_mm} mm)`}
             ondblclick={pageDoubleClick}
           >
-            {#if showRuler}
+            {#if mode === "edit" && showRuler}
               <span class="ueditor__ruler ueditor__ruler--top" aria-hidden="true"></span>
               <span class="ueditor__ruler ueditor__ruler--left" aria-hidden="true"></span>
               <span
@@ -3337,6 +3319,15 @@
             </p>
           {/if}
           <div class="ueditor__message-actions">
+            {#if markCount}
+              <button class="btn" onclick={() => {
+                if (confirm("Azzerare le scelte di tutte le pagine? La frase rimane disponibile.")) {
+                  marks = {};
+                  feedback = null;
+                  void focusPage();
+                }
+              }}>Azzera scelte ({markCount})</button>
+            {/if}
             <button class="btn" onclick={() => (message = [])} disabled={message.length === 0}>Svuota</button>
             <button class="btn btn--solid" onclick={speakMessage} disabled={message.length === 0}>Parla frase</button>
           </div>
@@ -3383,38 +3374,10 @@
               Svincola cella e trascinala
             </button>
           {/if}
-          <h4>Pittogramma</h4>
-          <div class="ueditor__row">
-            <input bind:value={searchQuery} placeholder="Cerca un simbolo…" onkeydown={(event) => { if (event.key === "Enter") { event.preventDefault(); void searchSymbol(); } }} />
-            <button class="btn" onclick={() => void searchSymbol()} disabled={searchBusy}>Cerca</button>
-          </div>
-          {#if searchResults.length > 0}
-            <div class="ueditor__results">
-              {#each searchResults as alternative (alternative.symbol_id)}
-                <button class="ueditor__result" onclick={() => applySymbol(alternative)} title={alternative.license}>
-                  {#if alternative.image}
-                    <span class="ueditor__result-media"><img src={alternative.image} alt="" /></span>
-                  {:else if alternative.svg}<span class="ueditor__result-media">{@html alternative.svg}</span>{/if}
-                  <span>{alternative.label}</span>
-                </button>
-              {/each}
-            </div>
-          {/if}
-          {#if onlineBusy}
-            <p class="hint">Cerco nelle API pubbliche…</p>
-          {:else if onlineResults.length > 0}
-            <p class="hint">{onlineNote}</p>
-            <div class="ueditor__results">
-              {#each onlineResults as online (online.provider + online.id)}
-                <button class="ueditor__result" onclick={() => void useOnlineResult(online)} title={`${online.license} · ${online.source}`}>
-                  {#if online.thumb}<img class="ueditor__result-thumb" src={online.thumb} alt="" />{/if}
-                  <span>{online.title}</span>
-                  <small>{online.source}</small>
-                </button>
-              {/each}
-            </div>
-          {:else if onlineNote}
-            <p class="hint">{onlineNote}</p>
+          {#if selectedCell || !selectedElement.grid}
+            {#key JSON.stringify([doc.id, docPage.id, selectedElement.id, selectedCell?.id, selectedElement.locked])}
+              <SymbolReview target={selectedCell ?? selectedElement} locked={selectedElement.locked} onApply={applySymbol} />
+            {/key}
           {/if}
           <h4>Azione</h4>
           <label class="ueditor__field"><span>Tipo</span>
@@ -3673,6 +3636,11 @@
   .ueditor__freelayer { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
   .ueditor__freelayer .uel { pointer-events: auto; }
   .uel { position: absolute; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1mm; cursor: move; user-select: none; overflow: hidden; }
+  .ueditor--play .uel[role=group] { cursor: default; }
+  .ueditor--play .uel[role=button] { cursor: pointer; }
+  .ueditor--play :is(.uel,.uel__cell,.ueditor__stage):focus-visible {
+    outline: 3px solid #073c87; outline-offset: -4px; box-shadow: inset 0 0 0 6px white;
+  }
   .uel--behind { z-index: 0; }
   .uel--wrap { z-index: 2; }
   .uel--front { z-index: 30; }
@@ -3684,6 +3652,7 @@
   .uel--locked { cursor: default; }
   .ueditor__preview {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: center;
     gap: 10px;
@@ -3694,8 +3663,8 @@
   }
 
   .uel__symbol { width: 100%; height: 62%; display: flex; align-items: center; justify-content: center; min-height: 0; }
-  .uel__symbol :global(svg), .ueditor__result-media :global(svg), .uel__cell-symbol :global(svg),
-  .uel__symbol :global(img), .ueditor__result-media :global(img), .uel__cell-symbol :global(img) { width: 100%; height: 100%; object-fit: contain; }
+  .uel__symbol :global(svg), .uel__cell-symbol :global(svg),
+  .uel__symbol :global(img), .uel__cell-symbol :global(img) { width: 100%; height: 100%; object-fit: contain; }
   .uel--speech {
     overflow: visible;
   }
@@ -3718,6 +3687,8 @@
   .uel__caa-unit { cursor: pointer; }
   .uel__caa-unit:focus-visible { outline: 2px solid #2463eb; outline-offset: 1px; }
   .uel:has(.uel__caa) { overflow: visible; }
+  .uel--cut { outline: .3mm dashed #111; }
+  .uel__cell[aria-pressed=true] { box-shadow:inset 0 0 0 1mm #197360; }
   .uel__grid { position: absolute; inset: 0; }
   .uel__cell { position: absolute; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.5mm; background: #fff; color: #111; font: inherit; font-size: 3.2mm; padding: 0.8mm; cursor: pointer; overflow: hidden; }
   .uel__cell-symbol { width: 60%; height: 55%; }
@@ -3732,18 +3703,17 @@
   .ueditor__two { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
   .ueditor__row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 0.76rem; }
   .ueditor__row input[type="text"], .ueditor__row input:not([type]) { flex: 1 1 120px; }
-  .ueditor__results { display: flex; flex-wrap: wrap; gap: 4px; max-height: 120px; overflow: auto; margin: 4px 0 8px; }
-  .ueditor__result { display: flex; align-items: center; gap: 4px; border: 1px solid #cfd6e2; border-radius: 6px; background: #fff; padding: 3px 5px; cursor: pointer; font-size: 0.7rem; }
-  .ueditor__result-media { width: 26px; height: 26px; }
-  .ueditor__result-thumb { width: 30px; height: 30px; object-fit: contain; }
-  .ueditor__result small { color: #667085; font-size: 0.62rem; }
   .ueditor__message { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; padding: 8px; background: #fff; border: 1px solid #d3d6e0; border-radius: 10px; }
   .ueditor__chips { flex: 1 1 240px; display: flex; flex-wrap: wrap; gap: 5px; min-height: 32px; }
   .ueditor__chip { border: 0; border-radius: 999px; background: #e8eefc; color: #12234a; padding: 4px 10px; font-weight: 600; cursor: pointer; }
-  .ueditor__message-actions { display: flex; gap: 6px; }
+  .ueditor__message-actions { display: flex; flex-wrap: wrap; gap: 6px; }
   .ueditor__feedback { width: 100%; margin: 4px 0 0; padding: 6px 10px; border-radius: 8px; background: #fee2e2; color: #991b1b; font-weight: 600; }
   .ueditor__feedback--ok { background: #dcfce7; color: #166534; }
-  .ueditor--play .uel--toggle { cursor: pointer; opacity: 0.55; transition: opacity 120ms ease, box-shadow 120ms ease; }
+  .ueditor--play .uel--toggle { cursor: pointer; opacity: 1; transition: opacity 120ms ease, box-shadow 120ms ease; }
+  .ueditor--play .uel--toggle.uel--on::after, .uel__cell[aria-pressed=true]::after {
+    content: "✓"; position: absolute; top: 0; right: 0; background: #075c51;
+    color: white; font: bold 3.5mm/1.2 system-ui; padding: 0 0.5mm; pointer-events: none;
+  }
   .ueditor--play .uel--toggle.uel--on { opacity: 1; box-shadow: 0 0 0 2px #0f766e inset; }
   @media (max-width: 1100px) { .ueditor__body { grid-template-columns: 140px minmax(0, 1fr); } .ueditor__properties { display: none; } }
   .ueditor__body--nopages { grid-template-columns: minmax(0, 1fr) 300px; }

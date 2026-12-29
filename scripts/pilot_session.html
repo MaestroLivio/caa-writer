@@ -1,0 +1,28 @@
+<details id="session">
+<summary>Registro delle prove <span id="counts"></span></summary>
+<p>Prima di iniziare, concordate come fare una pausa o interrompere. Usa la modalità di accesso abituale. Annota solo ciò che accade, senza nomi o dati personali.</p>
+<p>Confronta le due versioni sullo stesso compito. Alterna l’ordine nella sessione successiva. Se perdi l’orientamento o attivi un comando involontario, interrompi e registra il problema.</p>
+<form id="observation">
+<div class="fields">
+<label>Tornata<select name="round"><option>1</option><option>2</option></select></label>
+<label>Ruolo<select name="role" required><option value="">Scegli</option><option>Utilizzatore CAA</option><option>Persona di supporto</option><option>Redazione</option></select></label>
+<label>Accesso<select name="access" required><option value="">Scegli</option><option>Tastiera</option><option>Tocco</option><option>Mouse</option><option>Lettore di schermo</option><option>Sensore</option><option>Puntamento oculare</option><option>Carta</option><option>Altro</option></select></label>
+<label>Versione<select name="version"><option>Prima</option><option>Proposta</option></select></label>
+<label>Compito<select name="task"><option>Usare il materiale</option><option>Trovare e tornare</option><option>Modificare e annullare</option><option>Stampare e ritagliare</option></select></label>
+<label>Esito<select name="outcome" required><option value="">Scegli</option><option>Completato</option><option>Completato con aiuto</option><option>Interrotto</option><option>Bloccato</option></select></label>
+<label>Problema<select name="issue" required><option value="">Scegli</option><option>Nessuno osservato</option><option>Attivazione involontaria</option><option>Disorientamento</option><option>Barriera critica</option><option>Altro difetto</option></select></label>
+<label>Tempo in secondi<input name="seconds" type="number" min="0" step="0.1"></label>
+<label>Comandi<input name="actions" type="number" min="0"></label>
+<label>Aiuti richiesti<input name="help" type="number" min="0"></label>
+<label>Ritorni errati<input name="errors" type="number" min="0"></label>
+<label>Lato misurato in mm<input name="mm" type="number" min="0.01" step="0.01"></label>
+</div>
+<label>Osservazioni sul compito o passi per riprodurre il difetto
+<textarea name="note" maxlength="600" rows="2"></textarea></label>
+<div class="row"><button class="primary" id="record">Registra prova</button>
+<button type="button" id="download" disabled>Esporta registro JSON</button></div>
+</form>
+<p id="notice" role="status"></p>
+<small>Registro in memoria per questa sessione. Esporta prima di chiudere. Non include dati del profilo. Le prove registrate non autorizzano la pubblicazione.</small>
+<ol id="observations"></ol>
+</details>

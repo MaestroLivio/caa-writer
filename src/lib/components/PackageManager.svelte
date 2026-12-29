@@ -64,7 +64,29 @@
     void loadLibraryStatus(false);
   });
 
+  let pendingRevision = $state("");
+
+  async function restorePackage(revision: string) {
+    if (libraryBusy || revision !== pendingRevision || revision !== libraryStatus?.rollback?.revision) return;
+    libraryBusy = "restore";
+    libraryReport = "";
+    pendingRevision = "";
+    try {
+      await api.libraryPackagesRollback(revision);
+      outlines = {};
+      await loadLibraryStatus(false);
+      libraryReport = "Ripristinato il catalogo precedente. Le copie personali sono rimaste invariate.";
+      onChanged?.();
+    } catch (err) {
+      await loadLibraryStatus(false);
+      libraryError = err instanceof Error ? err.message : String(err);
+    } finally {
+      libraryBusy = "";
+    }
+  }
+
   async function loadLibraryStatus(checkRemote: boolean) {
+    pendingRevision = "";
     libraryError = "";
     try {
       libraryStatus = await api.libraryPackagesStatus(checkRemote);
@@ -80,6 +102,7 @@
     try {
       const source = item.action === "repository" ? "repository" : "inclusa";
       const result = await api.libraryPackageUpdate(item.id, source, true);
+      outlines = {};
       libraryReport = result.message;
       await loadLibraryStatus(false);
       onChanged?.();
@@ -95,15 +118,14 @@
     libraryError = "";
     libraryReport = "";
     try {
-      const report = await api.libraryPackagesUpdateAll("auto", true);
+      const report = await api.libraryPackagesUpdateAll("inclusa", true);
       libraryReport =
-        report.updated === 0
+        report.updated === 0 && !report.failed
           ? "Nessun pacchetto da aggiornare."
           : `${report.updated} pacchetti aggiornati${report.failed ? `, ${report.failed} non riusciti` : ""}.`;
-      for (const warning of report.warnings) {
-        libraryError = libraryError ? `${libraryError} ${warning}` : warning;
-      }
+      outlines = {};
       await loadLibraryStatus(false);
+      libraryError = [libraryError, ...report.warnings].filter(Boolean).join(" ");
       onChanged?.();
     } catch (err) {
       libraryError = err instanceof Error ? err.message : String(err);
@@ -331,7 +353,7 @@
             </span>
             <button
               class="btn btn--solid"
-              disabled={libraryBusy === "*"}
+              disabled={Boolean(libraryBusy)}
               onclick={() => void updateAllPackages()}
             >{libraryBusy === "*" ? "Aggiornamento…" : "Aggiorna tutti i pacchetti"}</button>
           {:else if libraryStatus}
@@ -369,11 +391,28 @@
       {#if libraryStatus && libraryStatus.outdated > 0}
         <button
           class="btn btn--solid"
-          disabled={libraryBusy === "*"}
+          disabled={Boolean(libraryBusy)}
           onclick={() => void updateAllPackages()}
         >{libraryBusy === "*" ? "Aggiornamento…" : `Aggiorna tutti (${libraryStatus.outdated})`}</button>
       {/if}
     </div>
+    {#if libraryStatus?.rollback}
+      {@const last = libraryStatus.rollback}
+      <div class="restore">
+        <div>
+          <strong>{libraryStatus.packages.find(pkg => pkg.id === last.id)?.name ?? last.id} · {last.version}</strong>
+          <p>Puoi annullare questa installazione. Le copie personali restano invariate.</p>
+        </div>
+        {#if pendingRevision === last.revision}
+          <button class="btn" onclick={() => pendingRevision = ""}>Mantieni versione</button>
+          <button class="btn btn--solid" disabled={Boolean(libraryBusy)}
+            onclick={() => void restorePackage(last.revision)}>Conferma ripristino</button>
+        {:else}
+          <button class="btn" disabled={Boolean(libraryBusy)}
+            onclick={() => pendingRevision = last.revision}>{libraryBusy === "restore" ? "Ripristino…" : "Annulla ultima installazione"}</button>
+        {/if}
+      </div>
+    {/if}
     {#if libraryError}
       <p class="notice notice--error" role="alert">{libraryError}</p>
     {/if}
@@ -421,7 +460,7 @@
               {#if outdated && state}
                 <button
                   class="btn btn--solid"
-                  disabled={libraryBusy === item.id}
+                  disabled={Boolean(libraryBusy)}
                   aria-label={`Aggiorna il pacchetto ${item.name} alla versione ${state.action === "repository" ? state.remote_version ?? "" : state.bundled_version}`}
                   onclick={() => void updatePackage(state)}
                 >
@@ -430,6 +469,12 @@
                     : state.action === "repository"
                       ? "Aggiorna dal repository"
                       : "Aggiorna pacchetto"}
+                </button>
+              {:else if state && !state.installed_version && item.installed}
+                <button class="btn" disabled={Boolean(libraryBusy)}
+                  aria-label={`Copia ${item.name} nel profilo`}
+                  onclick={() => void updatePackage(state)}>
+                  {libraryBusy === item.id ? "Copia in corso…" : "Copia nel profilo"}
                 </button>
               {/if}
               <button
@@ -643,6 +688,10 @@
 </div>
 
 <style>
+  .restore { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-block: 14px;
+    background: #e8f4f3; border: 1px solid #96c8c0; padding: 16px; border-radius: 12px; }
+  .restore div { flex: 1 1 18rem; overflow-wrap: anywhere; }
+  .restore p { margin: 4px 0 0; }
   .packages {
     position: fixed;
     inset: 0;

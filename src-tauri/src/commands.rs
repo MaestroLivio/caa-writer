@@ -351,14 +351,7 @@ pub fn save_document(
     payload: DocumentPayload,
 ) -> Result<ExportResult, String> {
     let target = Path::new(&path);
-    let inside_library = crate::dev_library::is_inside_library(&state.paths.resources_dir, target);
-    if inside_library && !crate::dev_library::enabled() {
-        return Err(
-            "La libreria è protetta: avvia la modalità sviluppatore con `npm run dev:library` \
-             per modificare i documenti dei pacchetti."
-                .to_string(),
-        );
-    }
+    crate::dev_library::check_output(&state.paths.resources_dir, target)?;
     let db = state.db()?;
     let all = db.attributions().map_err(|e| e.to_string())?;
     let used: std::collections::HashSet<&str> = payload
@@ -370,11 +363,7 @@ pub fn save_document(
         .into_iter()
         .filter(|a| used.contains(a.symbol_id.as_str()))
         .collect();
-    let result = caadoc::save(target, &payload, &attributions)?;
-    if inside_library && crate::dev_library::enabled() {
-        crate::dev_library::refresh_entry_for_path(&state, target)?;
-    }
-    Ok(result)
+    caadoc::save(target, &payload, &attributions)
 }
 
 /// Elimina la bozza automatica. Non accetta un percorso arbitrario: agisce
@@ -432,12 +421,14 @@ pub fn document_stamp(path: String) -> Result<Option<String>, String> {
 }
 
 #[tauri::command]
-pub fn export_html(path: String, doc: ExportDoc) -> Result<ExportResult, String> {
+pub fn export_html(state: State<'_, Engine>, path: String, doc: ExportDoc) -> Result<ExportResult, String> {
+    crate::dev_library::check_output(&state.paths.resources_dir, Path::new(&path))?;
     html::write(Path::new(&path), &doc)
 }
 
 #[tauri::command]
-pub fn export_docx(path: String, doc: ExportDoc) -> Result<ExportResult, String> {
+pub fn export_docx(state: State<'_, Engine>, path: String, doc: ExportDoc) -> Result<ExportResult, String> {
+    crate::dev_library::check_output(&state.paths.resources_dir, Path::new(&path))?;
     docx::write(Path::new(&path), &doc)
 }
 
@@ -446,6 +437,7 @@ pub fn export_attributions(
     state: State<'_, Engine>,
     path: String,
 ) -> Result<ExportResult, String> {
+    crate::dev_library::check_output(&state.paths.resources_dir, Path::new(&path))?;
     let entries = state.db()?.attributions().map_err(|e| e.to_string())?;
     let mut out = String::from("# Attribuzioni dei pittogrammi — CAA Writer\n\n");
     out.push_str(
@@ -656,6 +648,16 @@ pub fn generate_trace_sheet(config: crate::trace::TraceConfig) -> Result<String,
     Ok(crate::trace::trace_sheet_svg(&config))
 }
 
+#[tauri::command]
+pub fn document_design_preview(
+    document: crate::universal::UniversalDocument,
+    page: String,
+    ids: Vec<String>,
+    style: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    crate::dev_design::propose(&document, &page, &ids, &style).map(|(_, draft)| draft)
+}
+
 /// Applica una transazione di comandi tipizzati al documento. Il frontend
 /// conserva lo stato precedente per undo/redo; il backend valida tutto prima
 /// di restituire il nuovo documento.
@@ -737,10 +739,12 @@ pub fn document_html(document: serde_json::Value) -> Result<String, String> {
 
 #[tauri::command]
 pub fn document_export(
+    state: State<'_, Engine>,
     document: serde_json::Value,
     format: String,
     path: String,
 ) -> Result<crate::model::ExportResult, String> {
+    crate::dev_library::check_output(&state.paths.resources_dir, Path::new(&path))?;
     let document: crate::universal::UniversalDocument =
         serde_json::from_value(document).map_err(|e| format!("documento non valido: {e}"))?;
     crate::universal::validate(&document)?;
@@ -800,13 +804,7 @@ pub fn universal_import(
 ) -> Result<OpenedUniversalDocument, String> {
     let source_path = std::path::PathBuf::from(&source);
     let document = crate::universal::load_from_caadoc(&source_path)?;
-    let folder = state.paths.data_dir.join("library/imported");
-    std::fs::create_dir_all(&folder).map_err(|e| format!("cartella import: {e}"))?;
-    let slug = crate::pictogram_import::slugify(&document.title);
-    let slug = if slug.is_empty() { document.id.clone() } else { slug };
-    let target = folder.join(format!("{slug}.caadoc"));
-    let assets = crate::universal_build::assets_from_document(&document);
-    crate::universal_build::save_universal(&target, &document, &assets)?;
+    let target = crate::dev_library::private_copy(&state, &source_path, &document.title)?;
     Ok(OpenedUniversalDocument {
         document,
         path: target.to_string_lossy().to_string(),
@@ -836,12 +834,12 @@ pub fn library_catalog(
 pub fn library_search(
     state: State<'_, Engine>,
     query: crate::template_catalog::CatalogQuery,
-) -> crate::template_catalog::CatalogPage {
+) -> Result<crate::template_catalog::CatalogPage,String> {
     let manifest = crate::packages::filtered_manifest(
         &state.paths.resources_dir,
         &state.paths.data_dir,
     );
-    let mut page = crate::template_catalog::search(&manifest, &query);
+    let mut page = crate::template_catalog::search_local(&state.paths.resources_dir,&manifest, &query)?;
     for item in &mut page.items {
         item.preview_svg = crate::template_catalog::preview_svg(
             &state.paths.resources_dir,
@@ -849,27 +847,29 @@ pub fn library_search(
             &item.entry,
         );
     }
-    page
+    Ok(page)
 }
 
 #[tauri::command]
 pub fn library_by_ids(
     state: State<'_, Engine>,
     ids: Vec<String>,
-) -> Vec<crate::template_catalog::CatalogItem> {
+) -> Result<Vec<crate::template_catalog::CatalogItem>,String> {
     let manifest = crate::packages::filtered_manifest(
         &state.paths.resources_dir,
         &state.paths.data_dir,
     );
     let mut items = crate::template_catalog::by_ids(&manifest, &ids);
+    let index = crate::dev_library::package::activity_index(&state.paths.resources_dir)?;
     for item in &mut items {
+        if let Some(activity)=index.get(&item.entry.id) {item.activity=activity.clone();}
         item.preview_svg = crate::template_catalog::preview_svg(
             &state.paths.resources_dir,
             &state.paths.data_dir,
             &item.entry,
         );
     }
-    items
+    Ok(items)
 }
 
 #[tauri::command]
@@ -962,6 +962,16 @@ pub async fn library_packages_status(
 }
 
 #[tauri::command]
+pub async fn library_packages_rollback(
+    app: tauri::AppHandle, revision:String, confirm:bool,
+) -> Result<crate::library_packages::RollbackInfo, String> {
+    on_blocking(move || {
+        let state=app.state::<Engine>();
+        crate::library_packages::rollback(&state.paths.resources_dir,&state.paths.data_dir,&revision,confirm)
+    }).await
+}
+
+#[tauri::command]
 pub async fn library_package_update(
     app: tauri::AppHandle,
     id: String,
@@ -1019,6 +1029,19 @@ pub fn developer_library_status(
 }
 
 #[tauri::command]
+pub async fn developer_library_validate(
+    state: State<'_, Engine>,
+) -> Result<crate::library_quality::LibraryQualityReport, String> {
+    if !crate::dev_library::enabled() {
+        return Err("Modalità sviluppatore non attiva".into());
+    }
+    let resources = state.paths.resources_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::library_quality::scan_bundled(&resources, false, usize::MAX)
+    }).await.map_err(|e| format!("Verifica interrotta: {e}"))?
+}
+
+#[tauri::command]
 pub fn developer_library_packages(
     state: State<'_, Engine>,
 ) -> Result<Vec<crate::dev_library::DevPackage>, String> {
@@ -1029,8 +1052,13 @@ pub fn developer_library_packages(
 pub fn developer_library_open(
     state: State<'_, Engine>,
     path: String,
-) -> Result<OpenedUniversalDocument, String> {
-    crate::dev_library::open_document(&state, &path)
+) -> Result<serde_json::Value, String> {
+    let revision = crate::dev_library::document_revision(&state.paths.resources_dir, &path)?;
+    let opened = crate::dev_library::open_document(&state, &path)?;
+    if revision != crate::dev_library::document_revision(&state.paths.resources_dir, &path)? {
+        return Err("Materiale cambiato durante l’apertura. Riprova.".into());
+    }
+    Ok(serde_json::json!({"document":opened.document,"path":opened.path,"revision":revision}))
 }
 
 #[tauri::command]
@@ -1042,50 +1070,43 @@ pub fn developer_library_preview(
 }
 
 #[tauri::command]
-pub fn developer_library_save(
-    state: State<'_, Engine>,
+pub async fn developer_library_save(
+    app: tauri::AppHandle,
     document: crate::universal::UniversalDocument,
-    path: String,
-) -> Result<crate::dev_library::DevSaveResult, String> {
-    crate::dev_library::save_document(&state, &document, &path)
+    path: String, revision:String,
+) -> Result<serde_json::Value, String> {
+    use tauri::Manager;
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::dev_library::save_reviewed(&app.state::<Engine>(), &document, &path, &revision)
+    }).await.map_err(|e| format!("Salvataggio interrotto: {e}"))?
 }
 
 #[tauri::command]
-pub fn developer_library_replace(
-    state: State<'_, Engine>,
-    path: String,
-    source: String,
-) -> Result<crate::dev_library::DevSaveResult, String> {
-    crate::dev_library::replace_document(&state, &path, Path::new(&source))
+pub fn developer_library_history(state: State<'_, Engine>) -> Result<serde_json::Value,String> {
+    crate::dev_library::generation::history(&state)
 }
 
 #[tauri::command]
-pub fn developer_library_add(
-    state: State<'_, Engine>,
-    source: String,
-    folder: String,
-    category_id: String,
-    subcategory_id: String,
-    category_name: String,
-    subcategory_name: String,
-) -> Result<crate::dev_library::DevSaveResult, String> {
-    crate::dev_library::add_document(
-        &state,
-        Path::new(&source),
-        &folder,
-        &category_id,
-        &subcategory_id,
-        &category_name,
-        &subcategory_name,
-    )
+pub async fn developer_library_rollback(app: tauri::AppHandle,request:serde_json::Value) -> Result<serde_json::Value,String> {
+    use tauri::Manager;
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::dev_library::generation::rollback(&app.state::<Engine>(), &request)
+    }).await.map_err(|e|format!("Ripristino interrotto: {e}"))?
 }
 
 #[tauri::command]
-pub fn developer_library_delete(
-    state: State<'_, Engine>,
-    path: String,
-) -> Result<crate::dev_library::DevDeleteResult, String> {
-    crate::dev_library::delete_document(&state, &path)
+pub async fn developer_library_review(
+    app: tauri::AppHandle, request: serde_json::Value, commit: bool,
+) -> Result<serde_json::Value, String> {
+    use tauri::Manager;
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::dev_library::editor::run(&app.state::<Engine>(), &request, commit)
+    }).await.map_err(|e| format!("Revisione interrotta: {e}"))?
+}
+
+#[tauri::command]
+pub fn developer_library_retired(state: State<'_, Engine>) -> Result<serde_json::Value, String> {
+    crate::dev_library::editor::retired(&state)
 }
 
 #[derive(Serialize)]

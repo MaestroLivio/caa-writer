@@ -66,7 +66,20 @@ fn corpus_path() -> PathBuf {
 }
 
 fn resources_dir() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../resources")
+    let bundled = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../resources");
+    let Some(root) = std::env::var_os("CAA_SEMANTIC_RESOURCES") else {
+        return bundled;
+    };
+    let root = PathBuf::from(root);
+    assert!(root.is_absolute(), "CAA_SEMANTIC_RESOURCES richiede un percorso assoluto");
+    assert!(root.join("symbol-packs/arasaac/manifest.json").is_file(), "Manifest ARASAAC esterno assente");
+    let dictionary = "dictionaries/it-core.json";
+    assert!(
+        std::fs::read(root.join(dictionary)).expect("lessico esterno leggibile")
+            == std::fs::read(bundled.join(dictionary)).expect("lessico del progetto leggibile"),
+        "Aggiornare il lessico delle risorse esterne prima di misurare il corpus"
+    );
+    root
 }
 
 fn normalize(text: &str) -> String {

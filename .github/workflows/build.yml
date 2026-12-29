@@ -58,6 +58,18 @@ jobs:
           cargo clean -p dav1d-sys -p ort-sys
           cargo test --all-targets --features onnx -- --nocapture
 
+      - name: Verifica originali e flusso editoriale su copie isolate
+        if: runner.os == 'macOS'
+        run: |
+          cargo build --manifest-path src-tauri/Cargo.toml --locked --features onnx --bin caa-cli --bin caa-mcp
+          python3 scripts/check_library_baseline.py
+          python3 scripts/review_library_credits.py --check
+          cargo test --manifest-path src-tauri/Cargo.toml --locked --features onnx --lib design_three_clients -- --ignored
+          python3 agent-skill/tests/check_design.py src-tauri/target/debug
+          python3 agent-skill/tests/check_activity.py src-tauri/target/debug
+          python3 agent-skill/tests/check_packages.py src-tauri/target/debug
+          python3 agent-skill/tests/check_generations.py src-tauri/target/debug/caa-cli
+
       - name: Report semantico
         if: success()
         uses: actions/upload-artifact@v4

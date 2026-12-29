@@ -1,13 +1,14 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { open as openDialog } from "@tauri-apps/plugin-dialog";
   import { listen } from "@tauri-apps/api/event";
+  import PackageEditor from "./PackageEditor.svelte";
   import { api } from "../api";
-  import type { DeveloperDocument, DeveloperPackage, DeveloperStatus } from "../types";
+  import type { DeveloperReview, LibraryEntry, DeveloperDocument, DeveloperPackage, DeveloperStatus, LibraryQualityIssue, LibraryQualityReport } from "../types";
 
   interface Props {
     onClose: () => void;
-    onEdit: (path: string) => void;
+    onEdit: (path: string, issue?: LibraryQualityIssue) => void;
     onChanged?: () => void;
     onToast?: (message: string, kind?: "info" | "warn" | "error") => void;
   }
@@ -20,13 +21,93 @@
   let error = $state("");
   let notice = $state("");
   let busy = $state("");
+  let report = $state.raw<LibraryQualityReport | null>(null);
+  let scanning = $state(false);
+  let onlyIssues = $state(false);
+  let revision = 0;
+  const byDocument = $derived.by(() => {
+    const index = new Map<string, Map<string, LibraryQualityIssue[]>>();
+    for (const issue of report?.issues ?? []) {
+      const key = JSON.stringify([issue.page_id, issue.element_id, issue.cell_id]);
+      const positions = index.get(issue.document_id) ?? new Map<string, LibraryQualityIssue[]>();
+      const group = positions.get(key) ?? [];
+      group.push(issue);
+      positions.set(key, group);
+      index.set(issue.document_id, positions);
+    }
+    return index;
+  });
+
+  async function validateOriginals() {
+    const start = revision;
+    error = "";
+    notice = "";
+    scanning = true;
+    try {
+      const result = await api.developerLibraryValidate();
+      if (start !== revision) {
+        notice = "Libreria cambiata durante la verifica. Ripeti il controllo.";
+        return;
+      }
+      report = result;
+    } catch (err) {
+      error = err instanceof Error ? err.message : String(err);
+    } finally {
+      scanning = false;
+    }
+  }
+
   let query = $state("");
   let selectedPackageId = $state("");
   let selectedDocument = $state<DeveloperDocument | null>(null);
   let previewSvg = $state("");
   let previewLoading = $state(false);
   let previewError = $state("");
-  let pendingDelete = $state<string | null>(null);
+  let retired = $state.raw<LibraryEntry[]>([]);
+  let review = $state.raw<{ change: Record<string, unknown>, proposal: DeveloperReview } | null>(null);
+  let dialog: HTMLDialogElement;
+  let page = $state(0);
+  let timeline: HTMLDialogElement;
+  let history = $state.raw<Awaited<ReturnType<typeof api.developerLibraryHistory>> | null>(null);
+  let through = $state(-1);
+  let historyError = $state("");
+  const names: Record<string, string> = {
+    package: "Pacchetto", add: "Aggiunta", replace: "Sostituzione", retire: "Ritiro", restore: "Riattivazione",
+    save: "Salvataggio", edit: "Modifica", batch: "Lotto", style: "Stile", rollback: "Ripristino"
+  };
+
+  async function showHistory() {
+    through = -1;
+    historyError = "";
+    history = null;
+    timeline.showModal();
+    try {
+      history = await api.developerLibraryHistory();
+    } catch (e) {
+      historyError = String(e);
+    }
+  }
+
+  async function rollback() {
+    if (!history?.revision || through < 0 || saving || historyError) return;
+    saving = true;
+    try {
+      const result = await api.developerLibraryRollback(history.revision, history.entries[through].id);
+      if (!result.saved) throw new Error("Ripristino non confermato.");
+      timeline.close();
+      closePreview();
+      await load();
+      onChanged?.();
+      notice = "Libreria ripristinata. Puoi annullare il ripristino dalla cronologia.";
+    } catch (e) {
+      historyError = String(e);
+    } finally {
+      saving = false;
+    }
+  }
+  let saving = $state(false);
+  let reviewError = $state("");
+  const actions: Record<string, string> = { add: "Aggiungi", replace: "Sostituisci", retire: "Ritira", restore: "Ripristina" };
   let addOpen = $state(false);
   let addSource = $state("");
   let addFolder = $state<"boards" | "templates">("templates");
@@ -46,8 +127,11 @@
   const documents = $derived.by(() => {
     if (!selectedPackage) return [];
     const needle = query.trim().toLowerCase();
-    if (!needle) return selectedPackage.documents;
-    return selectedPackage.documents.filter(
+    const candidates = onlyIssues && report
+      ? selectedPackage.documents.filter(doc => byDocument.has(doc.id))
+      : selectedPackage.documents;
+    if (!needle) return candidates;
+    return candidates.filter(
       (doc) =>
         doc.title.toLowerCase().includes(needle) ||
         doc.path.toLowerCase().includes(needle) ||
@@ -97,6 +181,9 @@
   });
 
   async function load() {
+    revision++;
+    report = null;
+    onlyIssues = false;
     loading = true;
     error = "";
     try {
@@ -108,7 +195,8 @@
         return;
       }
       packages = await api.developerLibraryPackages();
-      if (!selectedPackageId && packages.length) selectedPackageId = packages[0].id;
+      retired = await api.developerLibraryRetired();
+      if (!packages.some(pkg => pkg.id === selectedPackageId) && packages.length) selectedPackageId = packages[0].id;
     } catch (err) {
       error = err instanceof Error ? err.message : String(err);
     } finally {
@@ -150,42 +238,45 @@
       filters: [{ name: "Documento CAA Writer", extensions: ["caadoc"] }],
     });
     if (!picked || Array.isArray(picked)) return;
-    busy = doc.path;
-    error = "";
-    notice = "";
+    await stage({ op: "replace", path: doc.path, source: picked });
+  }
+
+  async function stage(change: Record<string, unknown>) {
+    if (busy || review) return;
+    busy = String(change.path ?? change.source);
+    error = notice = reviewError = "";
     try {
-      await api.developerLibraryReplace(doc.path, picked as string);
-      notice = `«${doc.title}» sostituito con ${picked}.`;
-      onToast?.(notice, "info");
-      await load();
-      onChanged?.();
+      const proposal = await api.developerLibraryReview(change);
+      page = 0;
+      addOpen = false;
+      review = { change, proposal };
+      await tick();
+      dialog.showModal();
     } catch (err) {
-      error = err instanceof Error ? err.message : String(err);
+      review = null;
+      if (addOpen) addError = String(err);
+      else error = String(err);
     } finally {
       busy = "";
     }
   }
 
-  async function remove(doc: DeveloperDocument) {
-    if (pendingDelete !== doc.path) {
-      pendingDelete = doc.path;
-      return;
-    }
-    pendingDelete = null;
-    busy = doc.path;
-    error = "";
-    notice = "";
+  async function approve() {
+    if (!review || saving || reviewError) return;
+    saving = true;
     try {
-      await api.developerLibraryDelete(doc.path);
-      notice = `«${doc.title}» eliminato dalla libreria.`;
-      onToast?.(notice, "info");
-      if (selectedDocument?.path === doc.path) closePreview();
+      const result = await api.developerLibraryCommit(review.change, review.proposal.revision);
+      dialog.close();
+      closePreview();
+      selectedPackageId = result.entry.category_id ?? "";
       await load();
+      notice = "Catalogo aggiornato · " + result.entry.title;
+      onToast?.(notice, "info");
       onChanged?.();
     } catch (err) {
-      error = err instanceof Error ? err.message : String(err);
+      reviewError = String(err);
     } finally {
-      busy = "";
+      saving = false;
     }
   }
 
@@ -234,20 +325,9 @@
     addBusy = true;
     addError = "";
     try {
-      const result = await api.developerLibraryAdd(
-        addSource,
-        addFolder,
-        addCategoryId,
-        addSubcategoryId,
-        addCategoryName,
-        addSubcategoryName || "Generale"
-      );
-      notice = `Documento aggiunto: ${result.path}`;
-      onToast?.(notice, "info");
-      addOpen = false;
-      await load();
-      onChanged?.();
-      if (result.entry?.category_id) selectedPackageId = result.entry.category_id;
+      await stage({ op: "add", source: addSource, folder: addFolder,
+        category_id: addCategoryId, subcategory_id: addSubcategoryId || "generale",
+        category_name: addCategoryName, subcategory_name: addSubcategoryName || "Generale" });
     } catch (err) {
       addError = err instanceof Error ? err.message : String(err);
     } finally {
@@ -267,17 +347,36 @@
       <div>
         <h1 id="dev-title">Libreria — modalità sviluppatore</h1>
         <p>
-          Aggiungi, modifica, sostituisci o elimina documenti dentro i pacchetti.
-          Le modifiche sono scritte in <code>resources/library</code>.
+          Aggiungi, modifica, sostituisci o ritira documenti dentro i pacchetti.
+          {#if status?.transactional}
+            Ogni salvataggio crea una revisione ripristinabile.
+          {:else if status?.enabled}
+            Sola lettura. Lo scambio di revisioni richiede macOS o Linux.
+          {/if}
         </p>
       </div>
     </div>
     <div class="dev__actions">
-      <button class="btn btn--solid" onclick={openAdd}>Aggiungi documento</button>
+      <button class="btn" disabled={!status?.enabled || scanning || loading} onclick={validateOriginals}>
+        {scanning ? "Verifica in corso…" : "Verifica originali"}
+      </button>
+      <button class="btn" disabled={!status?.enabled || loading || !!busy} onclick={showHistory}>Cronologia</button>
+      <button class="btn btn--solid" disabled={!status?.transactional} onclick={openAdd}>Aggiungi documento</button>
       <button class="btn btn--ghost" onclick={onClose} aria-label="Chiudi">×</button>
     </div>
   </header>
 
+  {#if retired.length}
+    <details class="archive">
+      <summary>Materiali ritirati ({retired.length})</summary>
+      {#each retired as item}
+        <p>{item.title} · {formatPath(item.path)}
+          <button class="btn" disabled={!!busy || !status?.transactional} onclick={() => void stage({ op: "restore", path: item.path })}>Ripristina</button>
+        </p>
+      {/each}
+    </details>
+  {/if}
+  {#if busy}<p role="status">Verifica del materiale e dei collegamenti…</p>{/if}
   {#if error}
     <p class="notice notice--error" role="alert">{error}</p>
   {/if}
@@ -297,6 +396,17 @@
       <p class="muted">La modalità funziona solo nella versione di sviluppo (debug).</p>
     </div>
   {:else}
+    <div role="status" aria-live="polite">
+      {#if scanning}
+        <p class="notice">Controllo dei documenti inclusi nei pacchetti…</p>
+      {:else if report}
+        <div class="quality">
+          <strong>{report.documents - report.valid} di {report.documents} documenti da verificare</strong>
+          <span>{report.affected_pages} pagine · {report.affected_positions} posizioni · {report.errors} errori · {report.warnings} avvisi</span>
+          <label><input type="checkbox" bind:checked={onlyIssues} /> Solo documenti da verificare</label>
+        </div>
+      {/if}
+    </div>
     <div class="dev__body">
       <aside class="dev__side" aria-label="Pacchetti della libreria">
         <h2>Pacchetti</h2>
@@ -307,7 +417,7 @@
             onclick={() => selectPackage(pkg.id)}
           >
             <span class="pkg__name">{pkg.name}</span>
-            <span class="pkg__count">{pkg.count}</span>
+            <span class="pkg__count">{#if report}{pkg.documents.filter(doc => byDocument.has(doc.id)).length} / {/if}{pkg.count}</span>
           </button>
         {/each}
         <p class="dev__hint">
@@ -327,6 +437,16 @@
           </label>
         </div>
 
+        {#if selectedPackage && status?.transactional}
+          {#key selectedPackage}
+            <PackageEditor pkg={selectedPackage} {packages} onSaved={async () => {
+              await load();
+              notice = "Bozza del pacchetto aggiornata";
+              onToast?.(notice, "info");
+              onChanged?.();
+            }} />
+          {/key}
+        {/if}
         {#if !selectedPackage}
           <p class="muted">Nessun pacchetto disponibile.</p>
         {:else if documents.length === 0}
@@ -334,12 +454,15 @@
         {:else}
           <div class="docs">
             {#each documents as doc (doc.path)}
+              {@const positions = byDocument.get(doc.id)}
               <article class="doc">
                 <div class="doc__main">
                   <div class="doc__kicker">
                     <span class="tag">{doc.subcategory}</span>
                     <span class="tag tag--muted">{doc.kind}</span>
-                    {#if doc.missing_symbols > 0}
+                    {#if positions}
+                      <span class="tag tag--warn">Da verificare</span>
+                    {:else if !report && doc.missing_symbols > 0}
                       <span class="tag tag--warn">{doc.missing_symbols} simboli mancanti</span>
                     {/if}
                   </div>
@@ -349,19 +472,38 @@
                     {doc.pages} {doc.pages === 1 ? "pagina" : "pagine"} ·
                     {doc.elements} elementi
                   </p>
+                  {#if positions}
+                    <details class="checks">
+                      <summary>Vedi segnalazioni raggruppate ({positions.size})</summary>
+                      {#each Array.from(positions.values()) as group}
+                        {@const issue = group[0]}
+                        <div class="check">
+                          <strong>{issue.page_id ? "Pagina " + issue.page_id : "Documento"}
+                            {issue.element_id ? " · Elemento " + issue.element_id : ""}
+                            {issue.cell_id ? " · Cella " + issue.cell_id : ""}</strong>
+                          {#each group as item}
+                            <div>{item.severity} · {item.message}</div>
+                          {/each}
+                          {#if issue.page_id}
+                            <button class="btn" disabled={!status?.transactional} onclick={() => onEdit(doc.path, issue)}>Apri nel punto indicato</button>
+                          {/if}
+                        </div>
+                      {/each}
+                    </details>
+                  {/if}
                 </div>
                 <div class="doc__actions">
                   <button class="btn" onclick={() => void preview(doc)}>Anteprima</button>
-                  <button class="btn btn--solid" onclick={() => onEdit(doc.path)}>Modifica</button>
-                  <button class="btn" disabled={busy === doc.path} onclick={() => void replace(doc)}>
-                    {busy === doc.path ? "…" : "Sostituisci"}
+                  <button class="btn btn--solid" disabled={!status?.transactional} onclick={() => onEdit(doc.path)}>Modifica</button>
+                  <button class="btn" disabled={!!busy || !status?.transactional} onclick={() => void replace(doc)}>
+                    {!!busy ? "…" : "Sostituisci"}
                   </button>
                   <button
                     class="btn btn--danger"
-                    disabled={busy === doc.path}
-                    onclick={() => void remove(doc)}
+                    disabled={!!busy || !status?.transactional}
+                    onclick={() => void stage({ op: "retire", path: doc.path })}
                   >
-                    {pendingDelete === doc.path ? "Conferma eliminazione" : "Elimina"}
+                    Ritira
                   </button>
                 </div>
               </article>
@@ -442,7 +584,7 @@
         <div class="add__actions">
           <button class="btn" onclick={() => (addOpen = false)}>Annulla</button>
           <button class="btn btn--solid" disabled={addBusy} onclick={() => void confirmAdd()}>
-            {addBusy ? "Aggiunta…" : "Aggiungi alla libreria"}
+            {addBusy ? "Preparazione…" : "Esamina aggiunta"}
           </button>
         </div>
       </div>
@@ -450,7 +592,75 @@
   {/if}
 </div>
 
+<dialog bind:this={timeline} aria-labelledby="history-title" oncancel={(event) => { if (saving) event.preventDefault(); }}>
+  <h2 id="history-title">Cronologia della libreria</h2>
+  {#if historyError}
+    <p role="alert">{historyError}</p>
+  {:else if !history}
+    <p role="status">Lettura delle revisioni…</p>
+  {:else if !history.entries.length}
+    <p>Ancora nessuna revisione. Il primo salvataggio conserverà una copia della libreria attuale.</p>
+  {:else if through >= 0}
+    {@const paths = [...new Set(history.entries.slice(0, through + 1).flatMap(entry => entry.paths))]}
+    <p>La libreria tornerà allo stato precedente alla modifica selezionata. Operazioni da annullare insieme: {through + 1}.</p>
+    <ul class="affected">{#each paths as path}<li>{formatPath(path)}</li>{/each}</ul>
+    <p>Il ripristino verrà registrato come nuova revisione.</p>
+    {#if saving}<p role="status">Verifica e ripristino in corso…</p>{/if}
+  {:else}
+    <p>Seleziona la prima modifica da annullare. Saranno incluse anche quelle successive.</p>
+    <ol class="timeline">
+      {#each history.entries as entry, index (entry.id)}
+        <li>
+          <strong>{names[entry.operation] ?? entry.operation}</strong>
+          <time datetime={entry.date}>{new Date(entry.date).toLocaleString("it-IT")}</time>
+          <small>{entry.paths.map(formatPath).join(" · ")}</small>
+          <button class="btn" disabled={!status?.transactional} onclick={() => through = index}>Esamina ripristino</button>
+        </li>
+      {/each}
+    </ol>
+  {/if}
+  <div class="add__actions">
+    <button class="btn" disabled={saving} onclick={() => timeline.close()}>Chiudi</button>
+    {#if through >= 0 && !historyError}
+      <button class="btn" disabled={saving} onclick={() => through = -1}>Indietro</button>
+      <button class="btn btn--solid" disabled={saving} onclick={rollback}>Ripristina libreria</button>
+    {/if}
+  </div>
+</dialog>
+
+<dialog bind:this={dialog} aria-labelledby="review-title" oncancel={(event) => { if (saving) event.preventDefault(); }} onclose={() => review = null}>
+  {#if review}
+    {@const doc = review.proposal}
+    {@const label = actions[String(review.change.op)]}
+    <h2 id="review-title">{label} · {doc.title}</h2>
+    {#if review.change.op === "replace"}<p>Il nuovo documento sostituirà «{doc.previous_title}».</p>{/if}
+    {#if review.change.op === "retire"}<p>Il materiale uscirà dal catalogo. File e anteprima resteranno disponibili per il ripristino.</p>{/if}
+    <p>{formatPath(doc.path)} · {doc.elements} elementi</p>
+    <img src={"data:image/svg+xml;charset=utf-8," + encodeURIComponent(doc.page_svgs[page])} alt={"Anteprima di " + doc.title + ", pagina " + (page + 1)} />
+    <div class="pager">
+      <button class="btn" disabled={!page} onclick={() => page--}>Precedente</button>
+      <span aria-live="polite">{page + 1} di {doc.pages}</span>
+      <button class="btn" disabled={page + 1 >= doc.pages} onclick={() => page++}>Successiva</button>
+    </div>
+    {#each doc.warnings as warning}<p>{typeof warning === "string" ? warning : JSON.stringify(warning)}</p>{/each}
+    {#if reviewError}<p role="alert">{reviewError}</p>{/if}
+    <div class="add__actions">
+      <button class="btn" disabled={saving} onclick={() => dialog.close()}>Annulla</button>
+      <button class="btn btn--solid" disabled={saving || !!reviewError} onclick={approve}>{saving ? "Salvataggio…" : label}</button>
+    </div>
+  {/if}
+</dialog>
+
 <style>
+  .timeline, .affected { max-height: 48vh; overflow-y: auto; padding: 0 1rem; }
+  .timeline li { display: grid; grid-template-columns: 1fr auto; gap: .55rem; padding: .8rem 0; border-top: 1px solid var(--border); }
+  .timeline small { grid-column: 1 / -1; }
+  .timeline button { justify-self: start; }
+  dialog { width: min(680px, 90vw); max-height: 90vh; padding: 1.4rem; border: 0; border-radius: 16px; overflow-wrap: anywhere; color: CanvasText; background: Canvas; }
+  dialog::backdrop { background: rgb(10 25 48 / 55%); }
+  dialog img { display: block; width: 100%; height: 40vh; object-fit: contain; background: #eef2f6; }
+  .pager { display: flex; gap: 1rem; align-items: center; justify-content: center; margin: 1rem 0; }
+  .archive { padding: .6rem 1rem; max-height: 20vh; overflow: auto; }
   .dev {
     position: fixed;
     inset: 0;
@@ -487,7 +697,12 @@
     padding: 4px 7px;
     margin-top: 2px;
   }
-  .dev__actions { display: flex; gap: 8px; align-items: center; }
+  .quality { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; padding: 8px 20px; background: #e6f4f1; color: #134e4a; }
+  .quality label, .checks summary { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
+  .checks summary { display: list-item; padding-block: 12px; color: #164c79; }
+  .check { border-inline-start: 3px solid #b45309; padding: 8px 12px; margin-block: 8px; background: #fffbeb; color: #422006; overflow-wrap: anywhere; }
+  .check button { margin-top: 6px; min-height: 44px; }
+  .dev__actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .dev__body { flex: 1; display: grid; grid-template-columns: 250px minmax(0, 1fr); min-height: 0; }
   .dev__side {
     padding: 16px 12px;

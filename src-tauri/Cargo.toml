@@ -1,6 +1,6 @@
 [package]
 name = "caa-writer"
-version = "0.19.2"
+version = "0.20.0"
 description = "Word processor CAA offline con motore semantico locale"
 authors = ["CAA Writer contributors"]
 edition = "2021"
@@ -33,10 +33,11 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+tempfile = "3"
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = { version = "1", features = ["float_roundtrip"] }
 thiserror = "2"
 rusqlite = { version = "0.37", features = ["bundled"] }
 base64 = "0.22"
@@ -79,8 +80,9 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg",
 keyring = { version = "3.6", features = ["apple-native", "windows-native"] }
 getrandom = "0.3"
 
-[dev-dependencies]
-tempfile = "3"
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 
 [features]
 # The AI engine (llama.cpp CLI bridge) is always compiled, but stays inert
@@ -98,3 +100,7 @@ lto = true
 opt-level = "s"
 panic = "abort"
 strip = true
+
+# Le verifiche di integrità editoriali leggono tutto il pacchetto in debug.
+[profile.dev.package.sha2]
+opt-level = 3

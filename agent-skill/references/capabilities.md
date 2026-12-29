@@ -1,4 +1,4 @@
-# CAA Writer — capacità (API 1.0, versione 0.16.3)
+# CAA Writer — capacità (API 1.3, versione 0.20.0)
 
 ## `app.capabilities` — Catalogo delle capacità
 
@@ -431,12 +431,12 @@ Categorie, sottocategorie e conteggi reali della biblioteca.
 
 ## `library.search` — Cerca in biblioteca
 
-Ricerca per parola, categoria, pubblico e tipo di interazione.
+Cerca per attività, famiglia, supporto e stampabilità. Ogni risultato include activity con famiglia, supporto, percorsi e correlati.
 
 - Categoria: materiali
 - Tool MCP: `library_search`
 - Accesso: lettura
-- Parametri: `query`, `category`, `limit`, `offset`, `sort`
+- Parametri: `query`, `category`, `family_id`, `support`, `printable`, `interactive`, `needs_symbols`, `subcategory`, `audience`, `source_type`, `limit`, `offset`, `sort`
 
 ## `library.validate` — Valida biblioteca
 
@@ -445,11 +445,11 @@ Controlli strutturali ed editoriali su tutti i documenti. Operazione lunga: pref
 - Categoria: materiali
 - Tool MCP: `library_validate`
 - Accesso: lettura
-- Parametri: `only_pilots`, `max_issues`
+- Parametri: `only_pilots`, `max_issues`, `bundled`
 
 ## `library.packages.status` — Stato dei pacchetti della libreria
 
-Per ogni pacchetto della libreria riporta versione installata, inclusa e pubblicata nel repository, con stato (`aggiornato` o `aggiornabile`) e azione consigliata. Con `check_remote` legge il manifest pubblicato; senza rete l'operazione riesce comunque e aggiunge un avviso in `warnings`.
+Per ogni pacchetto della libreria: versione installata, versione inclusa, versione pubblicata nel repository e stato (aggiornato o aggiornabile). Con check_remote il repository viene letto una volta; senza rete l'operazione riesce comunque e dichiara l'avviso.
 
 - Categoria: materiali
 - Tool MCP: `library_packages_status`
@@ -457,28 +457,37 @@ Per ogni pacchetto della libreria riporta versione installata, inclusa e pubblic
 - Parametri: `check_remote`
 - Esempio: `caa-cli call library.packages.status '{}'`
 
+## `library.packages.rollback` — Annulla ultimo aggiornamento locale
+
+Ripristina l’indice precedente nel profilo. Usa rollback.revision da library.packages.status e confirm true. Nessun file personale viene sostituito.
+
+- Categoria: materiali
+- Tool MCP: `library_packages_rollback`
+- Accesso: scrittura, distruttiva (confirm=true, admin)
+- Parametri: `revision` (obbligatorio), `confirm`
+
 ## `library.update_package` — Aggiorna un pacchetto
 
-Aggiorna un solo pacchetto copiandolo nella cartella dati dell'utente: dalla copia inclusa (offline) o dal repository. Gli altri pacchetti non vengono toccati. Se il pacchetto è già installato in una versione diversa serve `confirm: true`.
+Aggiorna un solo pacchetto della libreria copiandolo nella cartella dati dell'utente: dalla copia inclusa (funziona offline) oppure dal repository. Gli altri pacchetti non vengono toccati. Sostituire una versione già installata richiede confirm: true.
 
 - Categoria: materiali
 - Tool MCP: `library_update_package`
-- Accesso: scrittura (confirm per sostituire una versione installata)
+- Accesso: scrittura
 - Parametri: `id` (obbligatorio), `source`, `confirm`
 - Esempio: `caa-cli call library.update_package '{"id":"schede","source":"inclusa","confirm":true}'`
 
 ## `library.packages.update_all` — Aggiorna tutti i pacchetti
 
-Aggiorna tutti i pacchetti che hanno una versione più recente rispetto alla copia installata, con lo stesso criterio di `library.update_package`. Restituisce un report con aggiornati, falliti e avvisi.
+Aggiorna tutti i pacchetti che hanno una versione più recente rispetto alla copia installata, con lo stesso criterio di library.update_package.
 
 - Categoria: materiali
 - Tool MCP: `library_packages_update_all`
-- Accesso: scrittura (confirm per sostituire versioni installate)
+- Accesso: scrittura
 - Parametri: `source`, `confirm`
 
 ## `library.package.outline` — Scheda didattica del pacchetto
 
-Obiettivi dichiarati, pubblico, sottocategorie e documenti di un pacchetto con pagine ed elementi reali: serve a scegliere i materiali pertinenti senza inventare contenuti.
+Obiettivi dichiarati, pubblico, sottocategorie e documenti di un pacchetto: serve a insegnanti e agenti per scegliere i materiali pertinenti senza inventare contenuti.
 
 - Categoria: materiali
 - Tool MCP: `library_package_outline`
@@ -511,41 +520,66 @@ Restituisce l'anteprima SVG della prima pagina di un documento della libreria. R
 - Accesso: lettura
 - Parametri: `path` (obbligatorio)
 
-## `dev.library.save` — Salva documento libreria (dev)
+## `dev.library.design_preview` — Prova stile senza salvare
 
-Salva un UniversalDocument in un percorso della libreria e aggiorna catalogo e anteprima. Distruttivo: richiede conferma.
+Editor universale in debug. Restituisce before_svg, svg, changes, commands e revision senza scrivere. Supporta border_style. Rifiuta elementi bloccati o duplicati.
 
 - Categoria: sviluppo
-- Tool MCP: `dev_library_save`
+- Tool MCP: `dev_library_design_preview`
+- Accesso: lettura
+- Parametri: `path` (obbligatorio), `page` (obbligatorio), `ids` (obbligatorio), `style` (obbligatorio)
+
+## `dev.library.design_apply` — Applica stile approvato
+
+Editor universale in debug. Richiede stessa proposta, revision da design_preview, admin e conferma. Rifiuta elementi bloccati o duplicati.
+
+- Categoria: sviluppo
+- Tool MCP: `dev_library_design_apply`
 - Accesso: scrittura, distruttiva (confirm=true, admin)
-- Parametri: `document` (obbligatorio), `path` (obbligatorio), `confirm`
+- Parametri: `path` (obbligatorio), `page` (obbligatorio), `ids` (obbligatorio), `style` (obbligatorio), `revision` (obbligatorio), `confirm`
 
-## `dev.library.replace` — Sostituisci documento libreria (dev)
+## `dev.library.propose` — Esamina modifica
 
-Sostituisce un documento della libreria con un altro .caadoc scelto dal disco, mantenendo l'ID della voce. Distruttivo: richiede conferma.
+Editor universale. Simula add, replace, edit, retire, restore, batch con edits (1–50 edit distinti), edition con version numerica crescente ed edits su tutti i materiali attivi già esaminati (massimo 500, riepilogo senza SVG) o package con package_id e command. La bozza v3 supporta inspect, audit, audit_rights (all_packages opzionale), review_asset (record con document_id, asset, sha256, note, evidence o null), set_package_info, reorder_path, set_path, set_membership, link_variant, set_cover_page, set_attribution, set_alias e set_dependency.
 
 - Categoria: sviluppo
-- Tool MCP: `dev_library_replace`
+- Tool MCP: `dev_library_propose`
+- Accesso: lettura
+- Parametri: `change` (obbligatorio)
+
+## `dev.library.commit` — Applica modifica verificata
+
+Ricalcola la proposta sotto blocco e verifica la revisione prima di applicare.
+
+- Categoria: sviluppo
+- Tool MCP: `dev_library_commit`
 - Accesso: scrittura, distruttiva (confirm=true, admin)
-- Parametri: `path` (obbligatorio), `source` (obbligatorio), `confirm`
+- Parametri: `change` (obbligatorio), `revision` (obbligatorio), `confirm`
 
-## `dev.library.add` — Aggiungi documento libreria (dev)
+## `dev.library.history` — Cronologia libreria
 
-Copia un .caadoc nella libreria, genera un ID univoco e lo aggiunge al catalogo. Richiede la modalità sviluppatore.
-
-- Categoria: sviluppo
-- Tool MCP: `dev_library_add`
-- Accesso: scrittura
-- Parametri: `source` (obbligatorio), `folder` (obbligatorio), `category_id` (obbligatorio), `subcategory_id` (obbligatorio), `category_name`, `subcategory_name`
-
-## `dev.library.delete` — Elimina documento libreria (dev)
-
-Elimina un documento dalla libreria, dalla sua anteprima e dal catalogo. Distruttivo: richiede conferma.
+Elenca le revisioni attive dalla più recente e i percorsi modificati.
 
 - Categoria: sviluppo
-- Tool MCP: `dev_library_delete`
+- Tool MCP: `dev_library_history`
+- Accesso: lettura
+
+## `dev.library.rollback` — Ripristina revisione
+
+Annulla le modifiche fino a target incluso e conserva il nuovo ripristino in cronologia.
+
+- Categoria: sviluppo
+- Tool MCP: `dev_library_rollback`
 - Accesso: scrittura, distruttiva (confirm=true, admin)
-- Parametri: `path` (obbligatorio), `confirm`
+- Parametri: `revision` (obbligatorio), `target` (obbligatorio), `confirm`
+
+## `dev.library.retired` — Materiali ritirati
+
+Elenca le voci ripristinabili.
+
+- Categoria: sviluppo
+- Tool MCP: `dev_library_retired`
+- Accesso: lettura
 
 ## `prompt.interpret` — Interpreta prompt
 
@@ -750,7 +784,7 @@ Catalogo dei modelli con stato installato e compatibilità hardware.
 
 ## `ai.chat` — Chat IA
 
-Invia messaggi al modello locale attivo. Senza modello dichiara l'indisponibilità; può essere lento.
+Invia messaggi al modello locale o al provider online configurato. Può essere lento.
 
 - Categoria: ia
 - Tool MCP: `ai_chat`

@@ -1,6 +1,6 @@
 ---
 name: caa-writer
-description: Pilotare CAA Writer (videoscrittore CAA italiano offline) tramite la CLI headless caa-cli o il server MCP caa-mcp. Usa questa skill per creare, analizzare, modificare ed esportare documenti .caadoc, simbolizzare testo italiano, cercare pittogrammi, costruire materiali CAA e gestire job lunghi, senza inventare risultati.
+description: Pilotare CAA Writer (videoscrittore CAA italiano offline) tramite la CLI headless caa-cli o il server MCP caa-mcp. Usa questa skill per creare, analizzare, modificare ed esportare documenti .caadoc, simbolizzare testo italiano, cercare pittogrammi, riprogettare materiali e pacchetti tramite Editor universale e gestire job lunghi, senza inventare risultati.
 ---
 
 # CAA Writer per agenti
@@ -109,6 +109,68 @@ caa-cli call symbolize '{"text":"Il gatto dorme."}'
 7. Se un pittogramma manca: `search`, `affinities`, poi eventualmente
    `online.search`. **Non inventare simboli** e riporta i warning.
 
+## Progettare i materiali con l'Editor universale
+
+Prima di qualsiasi intervento leggi `references/security.md` e la sezione 11 di
+`references/workflows.md`. Distingui aggiornamento utente, progetto personale e
+originale della libreria. Lavorare sugli originali richiede una build debug
+esplicitamente abilitata e una copia isolata delle risorse.
+
+1. Verifica app.capabilities e prova dev.library.packages in lettura. Se manca
+   la modalità sviluppatore, resta in lettura. Verifica la build del repository.
+2. Apri il materiale, registra ID, blocchi, azioni, scelte manuali e crediti.
+3. Per lo stile usa dev.library.design_preview, esamina SVG e differenze,
+   poi solo con approvazione dev.library.design_apply. Il motore esegue
+   gli stessi comandi set_style dell'Editor universale. Con API 1.1 verifica
+   before_svg, svg, changes e commands. Confronta gli ID richiesti e i campi
+   modificati. Se un ID manca, è bloccato o la revisione è scaduta, fermati
+   e riapri il documento. Mostra le esclusioni prima di una nuova proposta.
+4. Per altre modifiche usa dev.library.propose con edit, add, replace,
+   retire o restore. Controlla tutte le pagine e gli avvisi. Solo dopo
+   approvazione usa dev.library.commit con la stessa proposta e revisione.
+   Consulta dev.library.retired per il ripristino. Vedi references/workflows.md
+   §13 per esempi, accessi e controlli. Se mancano i comandi dell’editor,
+   descrivi il comando da aggiungere e il test. Non modificare direttamente
+   ZIP, manifest o SVG e non usare save/replace per aggirare un limite.
+5. Per un lotto usa change.op=batch con edits su materiali distinti.
+   Riapri e verifica ogni documento e dev.library.history. Il ripristino
+   dev.library.rollback annulla anche le modifiche successive. Mostra prima
+   tutti i percorsi coinvolti e ottieni approvazione. Vedi references/workflows.md §14.
+
+6. Per le bozze dei pacchetti (API 1.2) usa dev.library.propose con
+   change.op=package, package_id e command.op=inspect o audit. Controlla
+   gli ID attivi, le pagine, i collegamenti e la destinazione. Mostra
+   le differenze prima della conferma. Usa il §15 di references/workflows.md
+   per ordine, percorsi, varianti, copertina, attribuzione e dipendenze.
+   La bozza resta esclusa dalla distribuzione.
+
+7. Per cercare o confrontare attività con API 1.3 usa library.search o
+   library_search in lettura. Riprendi activity.family_id dal risultato.
+   Distingui supporto del materiale, varianti e suggerimenti correlati.
+   Vedi references/workflows.md §16. Non scrivere nel catalogo per un confronto.
+
+8. Per L07 usa i binari di sviluppo src-tauri/target/debug/caa-cli e caa-mcp
+   del checkout CAAWriter. Verifica lo schema di dev.library.propose. Se il
+   server registrato non espone questi strumenti usa la CLI di sviluppo.
+   Crea elementi con insert_component su un’area libera. Confronta la resa
+   prima di approvare e verifica i ritagli anche nel PDF. Applica colori e
+   bordi con apply_component, modifica una cella per ID con
+   update_grid_cell. Ordine, guida e ritaglio si provano in Aspetto e guida
+   e Prova utilizzatore. Leggi references/workflows.md §17 prima di agire.
+
+9. Per le attribuzioni L08 usa audit_rights in lettura sui pacchetti
+   di Redazione. Verifica prima catalog, missing e stale. Non dedurre diritti
+   da un nome file o da una corrispondenza binaria. Per review_asset richiedi
+   document_id, asset e sha256 della stessa occorrenza. Esamina la decisione
+   prima della conferma. Vedi references/workflows.md §18.
+
+10. Per installare o ripristinare pacchetti L09 verifica che il binario esponga
+    `library.packages.rollback`. Leggi lo stato nel profilo destinatario.
+    Usa `inclusa` offline. Per annullare, mostra ID e versione da rimuovere,
+    usa solo la revisione confermata e rileggi lo stato. Se la revisione cambia,
+    fermati. Vedi references/workflows.md §19. Per editare materiali e pacchetti
+    continua a usare le proposte dell’Editor Universale.
+
 ## Libreria: aggiornamenti per pacchetto
 
 La libreria è divisa in pacchetti (categorie) con una versione propria. Prima di
@@ -136,11 +198,10 @@ Regole:
   `main`; `auto` prova il repository e ripiega sulla copia inclusa.
 - L'aggiornamento scrive solo nella cartella dati dell'utente: non tocca i file
   dell'app e non modifica gli altri pacchetti.
-- Se il pacchetto è già installato in una versione **diversa**, il dispatch
-  rifiuta senza `confirm: true`. Chiedere all'utente prima di confermare un
-  downgrade: `confirm` è una decisione umana, non un default.
-- `library.update_package` non è distruttivo per gli altri materiali, ma
-  sostituisce i documenti del pacchetto scelto: dichiaralo prima di eseguirlo.
+- Per sostituire una versione installata serve conferma. Un aggiornamento
+  a una versione precedente è rifiutato. Usa il ripristino autorizzato.
+- Ogni installazione mantiene la generazione precedente. Non alterare gli
+  indici o i file gestiti. Conserva le personalizzazioni come copie autonome.
 - Non esiste un aggiornamento della libreria intera come singola operazione:
   `library.packages.update_all` aggiorna solo i pacchetti indietro.
 
@@ -158,11 +219,11 @@ Regole:
 
 ## Limiti dichiarati di questa versione
 
-- **Nessun bridge GUI**: CLI e MCP lavorano in headless. Se la GUI è aperta, le
-  modifiche ai file non vengono ricaricate nell'editor aperto. Non simulare
-  digitazione o sincronizzazione live.
-- **Nessun server HTTP MCP**: è implementato solo stdio. Non esiste un endpoint
-  Streamable HTTP.
+- **Bridge locale facoltativo**. Controlla app.status. Per prove isolate
+  usa --no-bridge. La build aggiornata con --dev-library esclude il bridge.
+  Non dare per scontato che una scheda aperta abbia acquisito le modifiche.
+- **MCP**. Usa stdio per le prove. È disponibile anche un trasporto HTTP
+  minimale. Mantieni locale la modalità di sviluppo.
 - **Job**: girano in un thread con una propria istanza del motore; lo stato è in
   memoria e si perde alla chiusura del processo. L'annullamento è cooperativo.
 - **Rete**: le operazioni online falliscono esplicitamente offline. ARASAAC è
@@ -170,7 +231,13 @@ Regole:
 - **Piattaforme**: il codice è multipiattaforma, ma in questa sessione sono
   stati eseguiti test solo su macOS. Windows e Linux non sono stati verificati.
 - **Corpus semantico**: `cargo test --test semantic_corpus` richiede il catalogo
-  ARASAAC locale, assente nel repository; senza catalogo non è un test verde.
+  ARASAAC locale. Imposta CAA_REQUIRE_SEMANTIC=1 per impedire un esito
+  positivo senza misurazione. Per un pacchetto fuori dal checkout imposta
+  CAA_SEMANTIC_RESOURCES al percorso assoluto della cartella contenente
+  dictionaries/it-core.json e symbol-packs/arasaac/manifest.json. Usa un
+  lessico identico al checkout. Riporta i conteggi di tests/last_report.json.
+  Gli SVG identici possono avere più ID. Verifica contesto e crediti prima
+  di proporre associazioni nell’Editor universale. Vedi il §9 del piano.
 
 ## Riferimenti
 

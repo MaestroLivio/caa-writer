@@ -1,0 +1,24 @@
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<div id="panel"></div>
+<script type="module">
+import {mount} from "svelte";
+import "../../src/app.css";
+import EditorTools from "../../src/lib/components/EditorTools.svelte";
+const elements=["Acqua","Pane","Esterno"].map((text,i)=>({
+  x_mm:10,y_mm:30,id:"e"+i,text,visible:true,kind:"card",locked:i===2,metadata:{reading_order:i===1?1:0},
+  action:i===2?{type:"open",url:"https://example.org"}:{type:"append"},cells:[],w_mm:12,h_mm:20
+}));
+const check={...elements[0],id:"check",text:"Libro",metadata:{checklist:true},action:{type:"toggle"}};
+const doc={pages:[{id:"p",layout:"flow",elements:[...elements,check]},
+  {id:"q",layout:"flow",elements:[{...check,text:"Penna"}]}]};
+window.__TAURI_INTERNALS__={invoke:async(cmd,args)=>{
+  if(cmd==="document_apply")return {document:args.document,rendered:{...doc,warnings:[]}};
+  if(cmd==="document_page_svgs")return ['<svg xmlns="http://www.w3.org/2000/svg" width="50" height="50"/>'];
+  throw Error(cmd);
+}};
+window.ops=[];
+mount(EditorTools,{target:document.getElementById("panel"),props:{
+  doc,rendered:doc,localRender:()=>window.mismatch?{pages:[{elements:[]}]}:doc,pageIndex:0,ids:["e0","e1","e2"],busy:false,
+  onSpeak:()=>{throw Error("voce non richiesta")},commit:ops=>window.ops=ops
+}});
+</script>

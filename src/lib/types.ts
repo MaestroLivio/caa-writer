@@ -302,6 +302,7 @@ export interface PackageOutline {
 }
 
 export interface LibraryPackagesStatus {
+  rollback?: {revision: string; id: string; version: string} | null;
   packages: LibraryPackageState[];
   library_dir: string;
   outdated: number;
@@ -976,7 +977,12 @@ export interface UniversalPageSettings {
 }
 
 export interface UniversalFlow { columns: number; gap_mm: number; padding_mm: number }
-export interface UniversalGrid { columns: number; rows: number; gap_mm: number }
+export interface UniversalGrid {
+  columns: number; rows: number; gap_mm: number;
+  origin_x_mm?: number | null; origin_y_mm?: number | null;
+  content_width_mm?: number | null; content_height_mm?: number | null;
+  align?: string; valign?: string; column_widths?: number[]; row_heights?: number[];
+}
 
 export interface UniversalStyle {
   font_family?: string;
@@ -1038,6 +1044,7 @@ export interface UniversalGridData {
 }
 
 export interface UniversalElement {
+  absolute?: boolean;
   id: string;
   kind: string;
   text: string;
@@ -1178,12 +1185,21 @@ export interface RenderedDocument {
 
 /** Elemento selezionato nell'editor universale, condiviso con il pannello laterale. */
 export interface UniversalElementSelection {
+  styleTargets: { id: string; label: string; reason: string }[];
+  pageId: string;
   element: UniversalElement;
   rendered: RenderedElement;
   cell: UniversalGridCell | null;
   is_text_page: boolean;
   page_width_mm: number;
   page_height_mm: number;
+}
+
+export interface StyleReview {
+  before_svg: string;
+  svg: string;
+  changes: { id: string }[];
+  apply: () => Promise<void>;
 }
 
 export interface DocumentApplyResult {
@@ -1253,6 +1269,8 @@ export interface CatalogClassification {
 }
 
 export interface CatalogItem extends LibraryEntry {
+  activity?: { family_id: string | null; label: string; support: string | null;
+    editorial: boolean; paths: string[]; related: string[] };
   classification: CatalogClassification;
   preview_svg?: string;
 }
@@ -1282,6 +1300,8 @@ export interface CatalogOverview {
 }
 
 export interface CatalogQuery {
+  family_id?: string;
+  support?: string;
   query?: string;
   category?: string;
   subcategory?: string;
@@ -1303,6 +1323,10 @@ export interface CatalogPage {
 }
 
 export interface LibraryQualityIssue {
+  package_id: string;
+  page_id: string | null;
+  element_id: string | null;
+  cell_id: string | null;
   document_id: string;
   severity: "errore" | "avviso" | string;
   code: string;
@@ -1310,6 +1334,9 @@ export interface LibraryQualityIssue {
 }
 
 export interface LibraryQualityReport {
+  affected_pages: number;
+  affected_positions: number;
+  by_code: Record<string, number>;
   documents: number;
   valid: number;
   errors: number;
@@ -1333,6 +1360,7 @@ export interface OpenedUniversalDocument {
 }
 
 export interface DeveloperStatus {
+  transactional: boolean;
   enabled: boolean;
   resources_dir: string;
   manifest_path: string;
@@ -1365,8 +1393,14 @@ export interface DeveloperSaveResult {
   entry: LibraryEntry;
 }
 
-export interface DeveloperDeleteResult {
-  removed: boolean;
+export interface DeveloperReview {
+  revision: string;
+  title: string;
+  previous_title: string | null;
+  pages: number;
+  elements: number;
+  warnings: unknown[];
+  page_svgs: string[];
   path: string;
 }
 
@@ -1685,4 +1719,22 @@ export interface BoardSystem {
   ageTheme: string;
   rootPageId: string;
   pages: BoardPage[];
+}
+
+export interface AssetEvidence {
+  author: string; holder: string; source: string; license: string;
+  license_url: string; constraints: string; modifications: string;
+}
+export interface AssetReview {
+  document_id: string; asset: string; sha256: string;
+  note: string; evidence: AssetEvidence | null;
+}
+export interface RightsReport {
+  catalog: number; missing: number; unique: number; stale: number;
+  counts: Record<string,number>;
+  documents: {id:string; package_id:string; count:number}[];
+  items: (Pick<AssetReview,"document_id"|"asset"|"sha256"> & {
+    kind:"ambiguous"|"exact"|"unmatched"; status:"pending"|"blocked"|"documented";
+    record:AssetReview|null; names:string[]; candidates:number[]; core_hint:string|null;
+  })[];
 }

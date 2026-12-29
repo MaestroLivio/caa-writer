@@ -1,5 +1,5 @@
 {
-  "version": 10,
+  "version": 11,
   "language": "it",
   "description": "Lessico italiano per CAA Writer. Un concetto = un significato; un lemma può avere più concetti. Le 'cues' guidano la disambiguazione deterministica (Livello 3) e servono da contesto per il reranking LLM opzionale.",
   "domains": {
@@ -1960,6 +1960,7 @@
       "category": "scuola",
       "pos": "noun",
       "symbol": "svg/school.classwork.svg",
+      "symbol_ref": "arasaac.picto.22147",
       "cues": {
         "prefer": [
           "compiti",

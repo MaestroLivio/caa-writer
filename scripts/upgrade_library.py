@@ -1,21 +1,6 @@
 #!/usr/bin/env python3
-"""
-Arricchisce le tabelle di comunicazione e le agende visive di CAA Writer.
-
-Per ogni documento .caadoc selezionato:
-  * aggiunge una pagina "Vocabolario essenziale" con parole ad alta frequenza;
-  * collega la pagina dalla home con una cella "Vocabolario";
-  * aggiunge un pulsante Home nella nuova pagina;
-  * aggiorna plain.txt, document.json e il catalogo della libreria.
-
-I simboli usati provengono dai documenti esistenti (ARASAAC già incorporati)
-oppure dal pack locale CAA Writer Core. Nessun simbolo viene inventato.
-
-Uso:
-  python3 scripts/upgrade_library.py --dry-run
-  python3 scripts/upgrade_library.py --confirm
-
-Senza --confirm non viene scritto nessun file.
+"""Analisi storica in sola lettura. Per le modifiche usare l’Editor universale.
+Vedi docs/PIANO_LIBRERIA_EDITOR.md e agent-skill/references/workflows.md.
 """
 
 from __future__ import annotations
@@ -23,11 +8,8 @@ from __future__ import annotations
 import argparse
 import copy
 import json
-import os
 import re
-import shutil
 import sys
-import tempfile
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
@@ -366,36 +348,15 @@ def upgrade_document(path: Path, arasaac: dict[str, dict], core: dict[str, dict]
         "skipped": False,
     }
 
-    if dry_run:
-        return summary
-
-    tmp_dir = Path(tempfile.mkdtemp(prefix="caa-upgrade-"))
-    try:
-        (tmp_dir / "document.json").write_text(json.dumps(doc, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-        (tmp_dir / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-        (tmp_dir / "plain.txt").write_text(new_plain, encoding="utf-8")
-        for name, data in extras.items():
-            target = tmp_dir / name
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(data)
-        tmp_zip = tmp_dir / "out.caadoc"
-        with zipfile.ZipFile(tmp_zip, "w", zipfile.ZIP_DEFLATED) as zf:
-            for item in sorted(tmp_dir.rglob("*")):
-                if item.is_file() and item.name != "out.caadoc":
-                    zf.write(item, item.relative_to(tmp_dir).as_posix())
-        shutil.move(str(tmp_zip), path)
-    finally:
-        shutil.rmtree(tmp_dir, ignore_errors=True)
     return summary
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Arricchisce tabelle di comunicazione e agende visive.")
-    parser.add_argument("--confirm", action="store_true", help="scrive davvero i file (senza questo flag è dry-run)")
     parser.add_argument("--dry-run", action="store_true", help="forza la modalità dry-run")
     parser.add_argument("--limit", type=int, default=0, help="numero massimo di documenti da elaborare")
     args = parser.parse_args()
-    dry_run = args.dry_run or not args.confirm
+    dry_run = True
 
     if not CATALOG_PATH.exists():
         print(f"Catalogo non trovato: {CATALOG_PATH}", file=sys.stderr)
@@ -437,21 +398,12 @@ def main() -> int:
         else:
             print(f"  + {path.name}: +{summary['added_elements']} elementi, "
                   f"{len(summary['core_words'])} parole core")
-            if not dry_run:
-                entry["pages"] = int(entry.get("pages", 1)) + 1
-                entry["elements"] = int(entry.get("elements", 0)) + summary["added_elements"]
-                entry["objective"] = (entry.get("objective") or "") + " Include vocabolario essenziale e navigazione."
-
-    if not dry_run:
-        CATALOG_PATH.write_text(json.dumps(catalog, ensure_ascii=False, indent=2), encoding="utf-8")
-        print(f"Catalogo aggiornato: {CATALOG_PATH}")
-    else:
-        print("Modalità dry-run: nessun file è stato modificato.")
+    print("Sola lettura. Nessuna modifica applicata.")
 
     updated = sum(1 for s in summaries if not s.get("skipped") and not s.get("error"))
     skipped = sum(1 for s in summaries if s.get("skipped"))
     errors = sum(1 for s in summaries if s.get("error"))
-    print(f"Riepilogo: aggiornati={updated} saltati={skipped} errori={errors}")
+    print(f"Riepilogo: proposti={updated} saltati={skipped} errori={errors}")
     return 1 if errors else 0
 
 

@@ -1,0 +1,26 @@
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<div id="panel" style="max-width:290px"></div>
+<script type="module">
+import {mount} from "svelte";
+import "../../src/app.css";
+import PackageEditor from "../../src/lib/components/PackageEditor.svelte";
+const packages=[{id:"aac",name:"Tavole",documents:[{id:"a",title:"Agenda"},{id:"b",title:"Scuola"}]},
+  {id:"agende",name:"Agende",documents:[{id:"c",title:"Zaino"}]}];
+const key="caa.library.favorites.v2";
+localStorage.setItem(key,JSON.stringify([{id:"a",title:"Agenda",source_type:"board",at:12}]));
+window.before=localStorage.getItem(key);
+window.calls=[];
+window.__TAURI_INTERNALS__={invoke:async(cmd,{request,commit})=>{
+  if(cmd!=="developer_library_review") throw Error(cmd);
+  const c=request.change.command;
+  calls.push({request,commit});
+  const pkg={name:"Tavole",description:"Prova",variants:{},paths:{}};
+  if(c.op==="set_path")pkg.paths[c.path_id]=c.path;
+  const rights={catalog:2,unique:1,missing:0,stale:0,counts:{ambiguous:1,pending:1},
+    documents:[{id:"a",count:1},{id:"b",count:0}],
+    items:[{document_id:"a",asset:"assets/symbols/example.svg",sha256:"a".repeat(64),
+      kind:"ambiguous",names:["example.svg"],candidates:[12,34],status:"pending",record:null}]};
+  return {package:pkg,rights:c.op==="audit_rights"?rights:null,order:c.order??["a","b"],pages:["home"],revision:"prova",blockers:["Fonti da verificare"]};
+}};
+mount(PackageEditor,{target:document.getElementById("panel"),props:{pkg:packages[0],packages,onSaved:async()=>{}}});
+</script>

@@ -1,0 +1,21 @@
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<div id="panel"></div>
+<script type="module">
+import {mount} from "svelte";
+import "../../src/app.css";
+import PackageManager from "../../src/lib/components/PackageManager.svelte";
+let installed=false;
+window.calls=[];
+window.__TAURI_INTERNALS__={invoke:async(cmd,args)=>{
+  const id="aac", name="Tavole", version="1";
+  if(cmd==="voice_status")return {voices:[],notes:[]};
+  if(cmd==="package_catalog")return {library:[{id:"library:aac",name,count:1,installed:true}],symbols:[],warnings:[]};
+  if(cmd==="library_packages_status")return {packages:[{id,name,bundled_version:version,installed_version:installed?version:null}],
+    outdated:0,warnings:[],rollback:installed?{id,version,revision:"r1"}:null};
+  if(cmd.startsWith("library_")) calls.push([cmd,args]);
+  if(cmd==="library_package_update"){ installed=true;return {message:"Installato"}; }
+  if(cmd==="library_packages_rollback"){ installed=false;return {id,version}; }
+  throw Error(cmd);
+}};
+mount(PackageManager,{target:document.getElementById("panel"),props:{onClose:()=>{}}});
+</script>

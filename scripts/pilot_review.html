@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="it">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dieci materiali pilota · CAA Writer</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#122f40;background:#eef3f6;font:16px/1.48 system-ui,sans-serif}
+header{background:#123848;color:white;padding:16px 4%;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header strong{letter-spacing:.07em} header span{font-size:.9rem;color:#c3ecdf}
+main{width:min(94%,1420px);margin:22px auto 50px;display:grid;grid-template-columns:235px minmax(0,1fr);gap:26px}
+nav{display:flex;flex-direction:column;gap:4px}nav button{display:flex;align-items:center;gap:10px;text-align:left;background:transparent;border-color:transparent;font-size:.95rem;line-height:1.28}
+nav span{font-variant-numeric:tabular-nums;font-weight:600}button,select,a{font:inherit;padding:9px 12px;min-height:44px;border:1px solid #aebec4;background:white;border-radius:9px;color:#16455a;cursor:pointer}
+a{display:inline-flex;align-items:center;text-decoration:underline;text-underline-offset:3px}
+button:hover,a:hover{background:#e2eef0}button[aria-current=true],a.primary{background:#116355;color:white;border-color:#116355}button:disabled{opacity:.52;cursor:default}
+:focus-visible{outline:3px solid #ae5300;outline-offset:3px}
+section{min-width:0}h1{font-size:clamp(1.6rem,3vw,2.1rem);letter-spacing:-.03em;line-height:1.16;margin:0 0 10px}
+p{margin:6px 0 13px}.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}select{max-width:100%}
+.bar{margin:18px 0 10px;padding-top:13px;border-top:1px solid #c5d5db}.bar label{margin-left:auto}
+#status{color:#315968;font-size:.95rem}.sheets{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+figure{margin:0;min-width:0}figcaption{font-weight:650;margin-bottom:6px}img{width:100%;display:block;box-shadow:0 3px 15px #1a48581a}
+.gray{filter:grayscale(1)}aside{border-left:4px solid #cc8521;padding:13px 15px;background:#fff9e9;margin-top:18px}
+aside p:last-child{margin-bottom:0}small{display:block;color:#385463;margin-top:10px}
+#choose{display:none}
+@media(max-width:850px){main{grid-template-columns:minmax(0,1fr);gap:16px}nav{display:none}#choose{display:block;width:100%}.bar label{margin:0}}
+@media(max-width:600px){.sheets{grid-template-columns:1fr}header{font-size:.9rem}.bar{gap:5px}}
+details{margin-top:16px;border:1px solid #aac3ca;border-radius:12px;padding:12px;background:white;overflow-wrap:anywhere}
+summary{cursor:pointer;font-weight:650;color:#13574e;padding:10px 0}
+.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr));gap:10px}
+form label{display:grid;gap:4px;min-width:0}form input,textarea,form select{font:inherit;width:100%;min-width:0;padding:9px;min-height:44px;background:white;color:#163d4b;border:1px solid #728891;border-radius:8px}
+form>label{margin:12px 0}button.primary{color:white;background:#116355}li{margin:8px 0}
+</style>
+<header><strong>CAA WRITER · REDAZIONE</strong><span>10 copie di lavoro · Revisione locale</span></header>
+<main>
+<nav aria-label="Materiali"></nav>
+<select id="choose" aria-label="Materiale"></select>
+<section>
+<h1></h1>
+<p id="change"></p>
+<div class="row">
+<a class="primary" id="file">Apri copia .caadoc</a><a id="pdf">PDF proposto</a>
+<a id="measure">Misure del PDF</a><a id="before">PDF iniziale</a><a id="log">Comandi JSON</a><a id="csv">22 posizioni CSV</a>
+</div>
+<div class="bar row"><button id="prev">Indietro</button><select id="pages" aria-label="Pagina"></select><button id="next">Avanti</button>
+<label><input id="gray" type="checkbox"> Scala di grigi</label></div>
+<p id="status" role="status"></p>
+<div class="sheets">
+<figure><figcaption>Prima</figcaption><img id="left" alt=""></figure>
+<figure><figcaption>Proposta</figcaption><img id="right" alt=""></figure>
+</div>
+<aside><strong>Da verificare</strong><p id="check"></p><p id="rights"></p></aside>
+<!--REGISTER-->
+<small id="stats"></small>
+<small>Uso interno. La scala di grigi riguarda solo il confronto a schermo. Per le misure usa il PDF al 100%. I materiali conservano gli identificativi di origine. Mantieni le copie fuori dalla libreria attiva.</small>
+</section>
+</main>
+<script>
+const data=/*DATA*/;
+const el=id=>document.getElementById(id);
+let index=0, page=0;
+/*SESSION*/
+function showPage(n){
+ if(!discardDraft()){el("pages").value=String(page);return}
+ el("notice").textContent="";
+ const d=data[index],p=d.pages[n];page=n;
+ el("pages").value=String(n);
+ el("prev").disabled=n===0;el("next").disabled=n===d.pages.length-1;
+ el("status").textContent=p.changed?"Il PDF presenta differenze visive.":"Resa visiva invariata. Controlla anche le azioni nel documento.";
+ for(const [id,prefix,title] of [["left","a","Prima"],["right","b","Proposta"]]){
+  el(id).alt=title+" · "+d.title+" · pagina "+(n+1);
+  el(id).src=d.name+"/"+prefix+n+".png";
+ }
+}
+function select(i){
+ if(!discardDraft()){el("choose").value=String(index);return}
+ const d=data[i];index=i;el("choose").value=String(i);
+ document.querySelectorAll("nav button").forEach((b,j)=>b.setAttribute("aria-current",String(i===j)));
+ document.querySelector("h1").textContent=d.title;
+ for(const id of ["change","check"])el(id).textContent=d[id];
+ for(const [id,path] of Object.entries({file:"Proposta.caadoc",pdf:"Proposta.pdf",before:"Prima.pdf",log:"Revisione.json",csv:"Posizioni.csv",measure:"Misure.csv"}))el(id).href=d.name+"/"+path;
+ el("measure").style.display=i===9?"inline-flex":"none";
+ el("csv").style.display=i===0?"inline-flex":"none";
+ el("rights").textContent="Distribuzione sospesa · "+d.rights.revisione_asset+" · "+d.rights.occorrenze+" occorrenze censite.";
+ el("stats").textContent=d.ops+" comandi dell’editor · "+d.actions+" azioni di navigazione verificate · ripristino identico all’originale";
+ el("pages").replaceChildren(...d.pages.map((p,j)=>new Option((j+1)+" di "+d.pages.length+" · "+(p.title||"Pagina"),j)));
+ showPage(0);
+}
+data.forEach((d,i)=>{
+ const b=document.createElement("button"),num=document.createElement("span");
+ num.textContent=String(i+1).padStart(2,"0");b.append(num,d.title);b.onclick=()=>select(i);
+ document.querySelector("nav").append(b);el("choose").add(new Option(num.textContent+" · "+d.title,i));
+});
+el("choose").onchange=e=>select(+e.target.value);
+el("pages").onchange=e=>showPage(+e.target.value);
+el("prev").onclick=()=>showPage(page-1);el("next").onclick=()=>showPage(page+1);
+el("gray").onchange=e=>document.querySelector(".sheets").classList.toggle("gray",e.target.checked);
+select(0);
+</script>
+</html>

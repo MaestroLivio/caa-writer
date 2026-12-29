@@ -16,6 +16,7 @@ pub mod database;
 pub mod decision;
 pub mod downloads;
 pub mod diagnostics;
+mod dev_design;
 pub mod dev_library;
 pub mod document_edit;
 pub mod engine;
@@ -104,7 +105,23 @@ pub fn run() {
                     let exe_dir = std::env::current_exe()
                         .ok()
                         .and_then(|p| p.parent().map(|p| p.to_path_buf()));
-                    paths::AppPaths::resolve_resources(resource_dir.as_deref(), exe_dir.as_deref())
+                    // In redazione si può usare una copia esterna al bundle firmato.
+                    // Con un percorso esplicito errato evitare il ripiego sugli originali.
+                    let external = dev_library::enabled()
+                        .then(|| std::env::var_os("CAA_WRITER_DEV_RESOURCES"))
+                        .flatten();
+                    if let Some(dir) = external {
+                        let root = std::path::PathBuf::from(dir);
+                        if !root.is_absolute()
+                            || !root.join("dictionaries/it-core.json").is_file()
+                            || !root.join("library/manifest.json").is_file()
+                        {
+                            return Err("Risorse di sviluppo incomplete o percorso non assoluto".into());
+                        }
+                        root.canonicalize()?
+                    } else {
+                        paths::AppPaths::resolve_resources(resource_dir.as_deref(), exe_dir.as_deref())
+                    }
                 }
             };
             let app_paths = paths::AppPaths::new(data_dir, resources);
@@ -183,6 +200,7 @@ pub fn run() {
             commands::document_validate,
             commands::document_render,
             commands::document_page_svgs,
+            commands::document_design_preview,
             commands::document_apply,
             commands::generate_trace_sheet,
             commands::universal_from_plan,
@@ -198,17 +216,20 @@ pub fn run() {
             commands::library_preview,
             commands::library_validate,
             commands::library_packages_status,
+            commands::library_packages_rollback,
             commands::library_package_update,
             commands::library_packages_update_all,
             commands::library_package_outline,
             commands::developer_library_status,
+            commands::developer_library_validate,
             commands::developer_library_packages,
             commands::developer_library_open,
             commands::developer_library_preview,
             commands::developer_library_save,
-            commands::developer_library_replace,
-            commands::developer_library_add,
-            commands::developer_library_delete,
+            commands::developer_library_history,
+            commands::developer_library_rollback,
+            commands::developer_library_review,
+            commands::developer_library_retired,
             commands::universal_open,
             commands::set_ai_config,
             commands::ai_models,

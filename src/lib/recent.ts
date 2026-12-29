@@ -7,6 +7,8 @@ export interface RecentDoc {
   excerpt: string;
   at: number;
   kind: "editor" | "board";
+  librarySource?: string;
+  profileId?: string;
 }
 
 const RECENT_KEY = "caa.recent";
@@ -42,7 +44,7 @@ export function loadRecent(): RecentDoc[] {
     : [];
 }
 
-export function recordRecent(doc: { path: string; title: string; excerpt: string; kind?: "editor" | "board" }) {
+export function recordRecent(doc: { path: string; title: string; excerpt: string; kind?: "editor" | "board"; librarySource?: string; profileId?: string }) {
   const items = loadRecent().filter((item) => item.path !== doc.path);
   const excerpt = doc.excerpt.replace(/\s+/g, " ").trim().slice(0, 180);
   items.unshift({
@@ -51,6 +53,7 @@ export function recordRecent(doc: { path: string; title: string; excerpt: string
     excerpt,
     at: Date.now(),
     kind: doc.kind ?? "editor",
+    librarySource: doc.librarySource, profileId: doc.profileId,
   });
   writeJson(RECENT_KEY, items.slice(0, MAX_RECENT));
 }

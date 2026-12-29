@@ -1,4 +1,6 @@
 <script lang="ts">
+  import StyleProposal from "./StyleProposal.svelte";
+  import SymbolReview from "./SymbolReview.svelte";
   import GlobalSymbolsChoice from "./GlobalSymbolsChoice.svelte";
   import OnlinePictogramChoices from "./OnlinePictogramChoices.svelte";
   import { preparePanelPictogram, rankPanelPictograms, searchPanelPictograms } from "../pictogram-search";
@@ -97,6 +99,7 @@
     onUniversalEditCaA?: (id?: string) => void;
     onUniversalGridResize: (deltaRows: number, deltaColumns: number) => void;
     onUniversalElementNumber: (field: string, value: number) => void;
+    onUniversalSharePalette: (ids: string[], background?: string) => Promise<import("../types").StyleReview>;
     onUniversalElementStyle: (patch: Partial<UniversalStyle>) => void;
     onUniversalElementPatch: (patch: Record<string, unknown>) => void;
     onUniversalElementAnchor: (kind: string) => void;
@@ -169,6 +172,7 @@
     onUniversalEditCaA,
     onUniversalGridResize,
     onUniversalElementNumber,
+    onUniversalSharePalette,
     onUniversalElementStyle,
     onUniversalElementPatch,
     onUniversalElementAnchor,
@@ -271,14 +275,10 @@
     { id: "colorato", label: "Colorato", style: { background: "#f59e0b", color: "#111827", border_width: 0, border_radius: 10 } },
     { id: "pastello", label: "Pastello", style: { background: "#fce7f3", color: "#831843", border_width: 0.6, border_color: "#f9a8d4", border_radius: 12 } },
     { id: "contrasto", label: "Alto contrasto", style: { background: "#000000", color: "#ffffff", border_width: 1, border_color: "#ffffff", border_radius: 4 } },
+    { id: "carta", label: "Stampa", style: { background: "#ffffff", color: "#111111", border_width: 0.5, border_color: "#111111", border_radius: 1 } },
     { id: "minimalista", label: "Minimalista", style: { background: "transparent", color: "#1e293b", border_width: 0, border_radius: 0 } },
   ];
   const borderPalette = ["#172033", "#2463eb", "#0f766e", "#b45309", "#be123c", "#6b7280"];
-  let universalSearchQuery = $state("");
-  let universalSearchResults = $state<Alternative[]>([]);
-  let universalSearchBusy = $state(false);
-  let universalSearchError = $state("");
-
   function elementKindLabel(kind: string): string {
     const labels: Record<string, string> = {
       text: "Testo",
@@ -315,42 +315,6 @@
     else if (vertical === "bottom") patch.y_mm = Math.max(0, selection.page_height_mm - margin - selection.element.h_mm);
     if (Object.keys(patch).length > 0) onUniversalElementPatch(patch);
   }
-
-  async function searchUniversalSymbol() {
-    const query = universalSearchQuery.trim();
-    if (!query || !isTauri()) {
-      universalSearchError = query ? "La ricerca richiede l'app desktop." : "";
-      return;
-    }
-    universalSearchBusy = true;
-    universalSearchError = "";
-    try {
-      const result = await api.searchSymbols(query, 18, 0, null, false);
-      universalSearchResults = result.items;
-      if (result.items.length === 0) {
-        universalSearchError = `Nessun pittogramma locale per «${query}».`;
-      }
-    } catch (error) {
-      universalSearchResults = [];
-      universalSearchError = error instanceof Error ? error.message : String(error);
-    } finally {
-      universalSearchBusy = false;
-    }
-  }
-
-  function applyUniversalSymbol(alternative: Alternative) {
-    onUniversalApplySymbol(alternative);
-    universalSearchResults = [];
-    universalSearchQuery = "";
-    universalSearchError = "";
-  }
-
-  $effect(() => {
-    if (!universalSelection) {
-      universalSearchResults = [];
-      universalSearchError = "";
-    }
-  });
 
   /// Etichetta breve della fonte, per la griglia compatta.
   function sourceLabel(item: {
@@ -2279,16 +2243,27 @@
               <button class:active={anchor === "front"} onclick={() => onUniversalElementAnchor("front")}>Davanti</button>
             </div>
 
-            {#if element.kind === "button"}
-              <h4>Tema del pulsante</h4>
-              <div class="elem-themes" role="group" aria-label="Tema del pulsante">
+            {#if !universalSelection.cell && ["button", "text_box", "speech", "text"].includes(element.kind)}
+              <h4>Stili rapidi</h4>
+              <div class="elem-themes" role="group" aria-label="Stili rapidi per la selezione">
                 {#each buttonThemes as item (item.id)}
                   <button
                     class="elem-theme"
+                    disabled={element.locked}
+                    style:background={item.style.background === "transparent" ? "#fff" : item.style.background}
+                    style:color={item.style.color}
+                    style:border-color={item.style.border_color || "#94a3b8"}
+                    style:border-radius={Math.min(item.style.border_radius ?? 0, 20) + "px"}
                     onclick={() => onUniversalElementStyle(item.style)}
                   >{item.label}</button>
                 {/each}
               </div>
+            {/if}
+
+            {#if !universalSelection.cell && universalSelection.styleTargets.length}
+              {#key JSON.stringify([universalSelection.pageId, element.id, element.style, universalSelection.styleTargets])}
+                <StyleProposal selection={universalSelection} preview={onUniversalSharePalette} />
+              {/key}
             {/if}
 
             <h4>Aspetto</h4>
@@ -2386,46 +2361,9 @@
             </div>
 
             {#if universalSelection.cell || !element.grid}
-              <h4>Pittogramma</h4>
-              <div class="elem-symbol-search">
-                <input
-                  bind:value={universalSearchQuery}
-                  placeholder="Cerca un simbolo…"
-                  aria-label="Cerca un pittogramma per l'elemento"
-                  onkeydown={(event) => {
-                    if (event.key === "Enter") {
-                      event.preventDefault();
-                      void searchUniversalSymbol();
-                    }
-                  }}
-                />
-                <button class="btn" onclick={() => void searchUniversalSymbol()} disabled={universalSearchBusy}>
-                  {universalSearchBusy ? "…" : "Cerca"}
-                </button>
-              </div>
-              {#if universalSearchError}<p class="hint">{universalSearchError}</p>{/if}
-              {#if universalSearchResults.length > 0}
-                <div class="elem-symbol-grid">
-                  {#each universalSearchResults as alternative (alternative.symbol_id)}
-                    <button
-                      class="elem-symbol"
-                      title={`${alternative.label}${alternative.license ? ` · ${alternative.license}` : ""}`}
-                      onclick={() => applyUniversalSymbol(alternative)}
-                    >
-                      <span class="elem-symbol__media">
-                        {#if alternative.image}
-                          <img src={alternative.image} alt="" />
-                        {:else if alternative.svg}
-                          {@html alternative.svg}
-                        {:else}
-                          <span aria-hidden="true">?</span>
-                        {/if}
-                      </span>
-                      <span>{alternative.label}</span>
-                    </button>
-                  {/each}
-                </div>
-              {/if}
+              {#key JSON.stringify([universalDoc.id, universalPageIndex, element.id, universalSelection.cell?.id, element.locked])}
+                <SymbolReview target={universalSelection.cell ?? element} locked={element.locked} onApply={onUniversalApplySymbol} />
+              {/key}
             {:else}
               <h4>Pittogramma</h4>
               <p class="hint">

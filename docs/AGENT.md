@@ -431,16 +431,15 @@ completo.
 
 ## 7. Cosa la CLI non fa (e perché)
 
-- **Non si sincronizza con la GUI aperta.** Il bridge locale non è implementato
-  in questa versione: CLI e MCP lavorano in headless e una modifica al file non
-  ricarica il documento ProseMirror aperto. Non viene simulata la digitazione.
+- **Non simula la digitazione.** Controlla lo stato del bridge locale con
+  app.status. Per isolare la CLI usa --no-bridge.
 - **Non pilota drag-and-drop, dialoghi di file o il comunicatore a schermo
   intero.** Sono superfici della GUI.
 - **Non firma, non pubblica e non installa** aggiornamenti.
 - **Non inventa provider online** non verificati.
 - **Non converte HEIC** perché il decoder non è incluso.
 - **Non espone l'esecuzione di comandi shell.** L'API è tipizzata per scelta.
-- **Non ha un server MCP HTTP.** È implementato solo il trasporto stdio.
+- Il server separato caa-mcp supporta stdio e HTTP minimale.
 
 ## 8. Flussi consigliati per un agente
 
@@ -958,15 +957,22 @@ senza azione.
 
 - `resources/library/manifest.json` contiene `packages`:
   `[{id, name, version, updated_at, documents}]`. La versione è per pacchetto
-  (`2026.11` per tutti i nove attuali) e va incrementata quando il pacchetto
-  cambia. `scripts/redesign_library_packages.py` la scrive con la costante
-  `PACKAGE_VERSION`; `universal_build` conserva la versione precedente letta dal
-  manifest esistente, così una ricostruzione non la perde.
+  (`2026.12.29` per i nove pacchetti della 0.20.0). Per una nuova edizione
+  completa usa il comando edition dell’Editor Universale sulla copia di sviluppo.
 - `src-tauri/src/library_packages.rs` è il cuore: `status`, `update`,
   `update_all`, `outline`, `safe_target`, `install_entries`, `is_newer`.
-- Installazione: `<data-dir>/library/installed.json` (indice con versione, data,
-  byte, documenti) più la copia dei soli file dei pacchetti aggiornati in
-  `<data-dir>/library/templates` e `previews`. Nessuna copia dei 150 MB.
+- Il profilo conserva le generazioni in `library/.release-*`. Il cambio
+  atomico di `library/.package-state.json` attiva insieme indice, manifest
+  e impronte. I vecchi indici sono letti in assenza del nuovo stato.
+  Una interruzione può lasciare file inattivi. Le generazioni sono conservate.
+- Il manifest v1/v2 può dichiarare `report.package_requirements[ID]` con
+  `min_engine` numerica puntata, `dependencies` da ID a versione minima e
+  `sha256` da percorso originale a impronta esadecimale minuscola.
+  Se presenti, le impronte devono coprire tutti i file. Non autenticano la fonte.
+- `library.packages.status.rollback` contiene ID, versione da annullare e
+  revisione da passare con `confirm:true` a `library.packages.rollback`.
+  La GUI offre «Copia nel profilo» e «Annulla ultima installazione».
+  Ogni pacchetto del lotto viene attivato separatamente.
 - `universal::resolve_library_path(..., data_dir)` preferisce la copia
   dell'utente e ricade sul bundle; `load_effective_manifest(resources,
   data_dir)` unisce manifest incluso e overlay. `library.catalog`,
@@ -978,17 +984,16 @@ senza azione.
   manifest pubblicato una volta sola e, se la rete manca, aggiunge un avviso
   senza fallire.
 - Sicurezza: `safe_target` rifiuta percorsi assoluti e `..`; sostituire una
-  versione installata diversa richiede `confirm: true` (protezione dal
-  downgrade).
+  versione installata richiede `confirm: true`. I downgrade sono bloccati.
 
 ### 14.3 Superfici
 
 - Metodi: `library.packages.status`, `library.update_package`,
   `library.packages.update_all`, `library.package.outline`.
 - Tool MCP: `library_packages_status`, `library_update_package`,
-  `library_packages_update_all`, `library_package_outline` (108 tool totali).
+  `library_packages_update_all`, `library_package_outline`, `library_packages_rollback`.
 - Comandi Tauri: `library_packages_status`, `library_package_update`,
-  `library_packages_update_all`, `library_package_outline` (eseguiti con
+  `library_packages_update_all`, `library_package_outline`, `library_packages_rollback` (eseguiti con
   `on_blocking` perché possono usare la rete).
 - GUI: `PackageManager.svelte` mostra per ogni categoria versione inclusa,
   installata e del repository, stato `aggiornabile`, pulsanti «Aggiorna
@@ -1009,3 +1014,79 @@ senza azione.
 - MCP `tools/list`: presenti i quattro tool nuovi.
 - Non verificato: `source: repository` con rete reale e resa grafica delle nuove
   schermate (nessun controllo visivo in browser).
+
+## Stili dei materiali nell'Editor universale
+
+CLI e MCP accettano `--dev-library` in debug con motore locale.
+`dev.library.design_preview` (`dev_library_design_preview`) esegue i comandi
+`set_style` in memoria. Con API 1.1 restituisce `before_svg`, `svg`,
+`commands`, `changes` e `revision`. Lo schema descrive i singoli campi dello
+stile e richiede da 1 a 500 ID distinti. I blocchi invalidano il lotto.
+`dev.library.design_apply` (`dev_library_design_apply`) verifica la stessa
+proposta e richiede admin e conferma. Per i parametri, i limiti e il collaudo
+vedi [workflow 11](../agent-skill/references/workflows.md#11-editor-universale-e-libreria).
+Il piano di riprogettazione si prepara con [questo prompt](PROMPT_PIANO_LIBRERIA_EDITOR.md).
+
+## Controllo degli originali
+
+Con il metodo `library.validate` (tool `library_validate`) usa
+`{"bundled":true,"max_issues":0}` per ottenere i conteggi della libreria inclusa
+senza le copie del profilo. Ometti max_issues per i dettagli completi tramite
+dispatch. Per ID, modalità di confronto e differenza tra piloti e casi del piano
+vedi la [procedura di verifica](../agent-skill/references/workflows.md#12-verifica-degli-originali).
+
+## Proposte editoriali in debug
+
+La CLI espone `dev.library.propose`, `dev.library.commit` e `dev.library.retired`.
+I tool MCP corrispondenti sono `dev_library_propose`, `dev_library_commit` e
+`dev_library_retired`. Sostituiscono le scritture dirette save, add, replace
+e delete. Per cambiare un documento usa una sequenza edit di comandi
+dell’Editor universale. Per ritirarlo usa retire, reversibile con restore.
+La conferma richiede accesso admin, la stessa proposta e la revisione restituita.
+Vedi [operazioni, parametri ed esempio](../agent-skill/references/workflows.md#13-revisione-dei-materiali).
+
+## Cronologia editoriale
+
+`dev.library.history` e `dev_library_history` elencano la catena attiva.
+`dev.library.rollback` e `dev_library_rollback` richiedono admin, confirm,
+revision della cronologia e target da annullare insieme alle voci più recenti.
+La proposta batch raccoglie fino a 50 edit distinti in un’unica revisione.
+Vedi [esempi e recupero](../agent-skill/references/workflows.md#14-lotti-e-cronologia-della-libreria).
+
+## Bozze dei pacchetti in API 1.2
+
+In debug, Libreria DEV e le coppie `dev.library.propose` / `dev.library.commit`
+e `dev_library_propose` / `dev_library_commit` condividono la stessa revisione.
+Usa `change.op=package` e un ID ricavato da `dev.library.packages`.
+[Comandi ed esempi](../agent-skill/references/workflows.md#15-pacchetto-in-bozza-v3).
+La proiezione v3 è privata. Le installazioni ordinarie continuano a usare v2.
+
+## Ricerca per attività in API 1.3
+
+`library.search` e `library_search` accettano query testuale, family_id,
+support e printable. Per gli esempi e la distinzione tra famiglie e
+correlati vedi il [flusso di confronto](../agent-skill/references/workflows.md#16-ricerca-e-confronto-per-attività).
+
+### Editor universale L07
+
+I binari di sviluppo espongono i comandi `insert_component`, `apply_component`, `update_grid_cell`,
+`set_reading_order`, `set_guide_step` e `set_cut_zone` in document.update
+per le copie personali e in dev.library.propose per la libreria.
+In MCP usa document_update o dev_library_propose. Verifica la revisione
+prima di dev_library_commit. [Esempi e limiti](../agent-skill/references/workflows.md#17-aspetto-e-guida).
+
+### Diritti degli allegati L08
+
+Nel flusso pacchetti dell’Editor universale, `dev.library.propose` in CLI
+e `dev_library_propose` in MCP accettano `audit_rights` e `review_asset`.
+Il primo comando è di sola lettura. Il secondo prepara una decisione sulla
+singola occorrenza. Il salvataggio in bozza richiede conferma e revisione.
+[Parametri, filtri ed esportazione locale](../agent-skill/references/workflows.md#18-diritti-degli-allegati).
+
+### Edizione completa in sviluppo
+
+Per un catalogo completo di massimo 500 elementi attivi, già rivisti per
+lotti, `dev.library.propose` accetta `change.op=edition`, `version` e
+`edits`. I comandi edit sono ricalcolati dall’Editor Universale. Il commit
+con revision e confirm aggiorna tutte le versioni nella stessa generazione.
+Vedi la [procedura completa](../agent-skill/references/workflows.md#22-edizione-completa-della-libreria).

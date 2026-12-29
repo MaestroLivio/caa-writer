@@ -14,6 +14,8 @@
 //! categoria nella copia dell'utente: gli altri pacchetti non vengono toccati,
 //! e non si scarica nulla senza una richiesta esplicita.
 
+mod generations;
+pub use generations::rollback;
 use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
 
@@ -68,7 +70,15 @@ pub struct LibraryPackageState {
 }
 
 #[derive(Debug, Clone, Serialize)]
+pub struct RollbackInfo {
+    pub id: String,
+    pub version: String,
+    pub revision: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
 pub struct LibraryPackagesStatus {
+    pub rollback: Option<RollbackInfo>,
     pub packages: Vec<LibraryPackageState>,
     pub library_dir: String,
     pub outdated: usize,
@@ -137,24 +147,16 @@ fn overlay_manifest_path(data_dir: &Path) -> PathBuf {
 }
 
 pub fn load_installed(data_dir: &Path) -> InstalledIndex {
-    crate::text_io::read_lossy(&installed_path(data_dir))
-        .ok()
-        .and_then(|raw| serde_json::from_str(&raw).ok())
+    generations::read(data_dir)
+        .map(|s| s.active.index)
         .unwrap_or_default()
 }
 
-fn save_installed(data_dir: &Path, index: &InstalledIndex) -> Result<(), String> {
-    let root = library_root(data_dir);
-    std::fs::create_dir_all(&root).map_err(|e| format!("cartella libreria: {e}"))?;
-    let raw = serde_json::to_string_pretty(index).map_err(|e| e.to_string())?;
-    std::fs::write(installed_path(data_dir), raw)
-        .map_err(|e| format!("salvataggio stato pacchetti: {e}"))
-}
-
-/// Manifest della copia dell'utente: contiene solo i pacchetti aggiornati.
 pub fn overlay_manifest(data_dir: &Path) -> Option<LibraryManifest> {
-    let raw = crate::text_io::read_lossy(&overlay_manifest_path(data_dir)).ok()?;
-    let mut manifest: LibraryManifest = serde_json::from_str(&raw).ok()?;
+    let mut manifest = generations::read(data_dir).ok()?.active.manifest;
+    if manifest.entries.is_empty() && manifest.packages.is_empty() {
+        return None;
+    }
     for entry in &mut manifest.entries {
         crate::template_catalog::normalize_entry(entry);
     }
@@ -168,17 +170,22 @@ pub fn merge(bundled: &LibraryManifest, overlay: &LibraryManifest) -> LibraryMan
         .packages
         .iter()
         .map(|package| package.id.as_str())
-        .chain(overlay.entries.iter().map(|entry| entry.category_id.as_str()))
+        .chain(
+            overlay
+                .entries
+                .iter()
+                .map(|entry| entry.category_id.as_str()),
+        )
         .collect();
     let mut merged = bundled.clone();
     merged.entries.retain(|entry| {
-        !replaced.iter().any(|id| !id.is_empty() && *id == entry.category_id)
+        !replaced
+            .iter()
+            .any(|id| !id.is_empty() && *id == entry.category_id)
     });
     merged.entries.extend(overlay.entries.iter().cloned());
     for package in &overlay.packages {
-        merged
-            .packages
-            .retain(|existing| existing.id != package.id);
+        merged.packages.retain(|existing| existing.id != package.id);
         merged.packages.push(package.clone());
     }
     if overlay.generated_at > merged.generated_at {
@@ -187,7 +194,7 @@ pub fn merge(bundled: &LibraryManifest, overlay: &LibraryManifest) -> LibraryMan
     merged
 }
 
-fn is_newer(candidate: &str, current: &str) -> bool {
+pub(crate) fn is_newer(candidate: &str, current: &str) -> bool {
     fn parts(value: &str) -> Vec<u64> {
         value
             .split(|c: char| !c.is_ascii_digit())
@@ -242,8 +249,13 @@ pub fn status(
     data_dir: &Path,
     remote: Option<&LibraryManifest>,
 ) -> LibraryPackagesStatus {
-    let installed = load_installed(data_dir);
     let mut warnings = Vec::new();
+    let snapshot = generations::read(data_dir).unwrap_or_else(|e| {
+        warnings.push(format!("Impossibile leggere gli aggiornamenti locali. {e}"));
+        generations::State::default()
+    });
+    let rollback = generations::undo_info(&snapshot);
+    let installed = snapshot.active.index;
     let mut packages = Vec::new();
     let mut indexes = bundled_packages(bundled);
     // Categorie presenti solo nella copia dell'utente (pacchetto importato o
@@ -268,7 +280,9 @@ pub fn status(
             .filter(|version| !version.is_empty());
         let record = installed.packages.get(&package.id);
         let installed_version = record.map(|item| item.version.clone());
-        let effective = installed_version.clone().unwrap_or_else(|| package.version.clone());
+        let effective = installed_version
+            .clone()
+            .unwrap_or_else(|| package.version.clone());
         let mut action = "nessuna";
         let mut target = effective.clone();
         if let Some(remote) = &remote_version {
@@ -328,6 +342,7 @@ pub fn status(
         .filter(|package| package.status == "aggiornabile")
         .count();
     LibraryPackagesStatus {
+        rollback,
         packages,
         library_dir: library_root(data_dir).to_string_lossy().to_string(),
         outdated,
@@ -354,12 +369,9 @@ fn safe_target(data_dir: &Path, relative: &str) -> Result<PathBuf, String> {
     if !candidate.starts_with("library") {
         return Err(format!("percorso fuori dalla libreria: {relative}"));
     }
-    Ok(library_root(data_dir).join(
-        candidate
-            .strip_prefix("library")
-            .unwrap_or(candidate)
-            .to_path_buf(),
-    ))
+    let target = data_dir.join(candidate);
+    crate::dev_library::check_descendant(data_dir, &target)?;
+    Ok(target)
 }
 
 /// Installa un pacchetto con i file già in memoria (usato sia per la copia
@@ -373,83 +385,17 @@ pub fn install_entries(
     source: &str,
     replace_installed: bool,
 ) -> Result<LibraryPackageUpdate, String> {
-    if entries.is_empty() {
-        return Err(format!(
-            "il pacchetto «{}» non contiene documenti da installare",
-            package.id
-        ));
-    }
-    let mut installed_index = load_installed(data_dir);
-    let existing = installed_index.packages.get(&package.id);
-    if let Some(record) = existing {
-        if record.version != package.version && !replace_installed {
-            return Err(format!(
-                "il pacchetto «{}» è alla versione {} e verrebbe sostituito con la {}: serve conferma",
-                package.name, record.version, package.version
-            ));
-        }
-    }
-    let mut bytes = 0u64;
-    for (relative, data) in files {
-        let target = safe_target(data_dir, relative)?;
-        if let Some(parent) = target.parent() {
-            std::fs::create_dir_all(parent)
-                .map_err(|e| format!("cartella {}: {e}", parent.display()))?;
-        }
-        std::fs::write(&target, data).map_err(|e| format!("{}: {e}", target.display()))?;
-        bytes += data.len() as u64;
-    }
-    for (relative, data) in previews {
-        let target = safe_target(data_dir, relative)?;
-        if let Some(parent) = target.parent() {
-            std::fs::create_dir_all(parent)
-                .map_err(|e| format!("cartella {}: {e}", parent.display()))?;
-        }
-        std::fs::write(&target, data).map_err(|e| format!("{}: {e}", target.display()))?;
-    }
-
-    let mut overlay = overlay_manifest(data_dir).unwrap_or_default();
-    overlay.version = 1;
-    overlay.entries.retain(|entry| entry.category_id != package.id);
-    overlay
-        .entries
-        .extend(entries.iter().cloned());
-    overlay.packages.retain(|item| item.id != package.id);
-    overlay.packages.push(package.clone());
-    overlay.generated_at = now_iso();
-    std::fs::create_dir_all(library_root(data_dir))
-        .map_err(|e| format!("cartella libreria: {e}"))?;
-    let raw = serde_json::to_string_pretty(&overlay).map_err(|e| e.to_string())?;
-    std::fs::write(overlay_manifest_path(data_dir), raw)
-        .map_err(|e| format!("salvataggio manifest locale: {e}"))?;
-
-    installed_index.packages.insert(
-        package.id.clone(),
-        InstalledPackage {
-            version: package.version.clone(),
-            updated_at: package.updated_at.clone(),
-            documents: entries.len(),
-            bytes,
-            source: source.to_string(),
-            installed_at: now_iso(),
-        },
-    );
-    save_installed(data_dir, &installed_index)?;
-
-    Ok(LibraryPackageUpdate {
-        id: package.id.clone(),
-        version: package.version.clone(),
-        source: source.to_string(),
-        copied: files.len(),
-        bytes,
-        updated: true,
-        message: format!(
-            "Pacchetto «{}» aggiornato alla versione {} ({} documenti).",
-            package.name,
-            package.version,
-            entries.len()
-        ),
-    })
+    generations::install(
+        data_dir,
+        &LibraryManifest::default(),
+        package,
+        entries,
+        files,
+        previews,
+        source,
+        replace_installed,
+        generations::Requirements::default(),
+    )
 }
 
 fn now_iso() -> String {
@@ -468,22 +414,16 @@ fn read_bundled_files(
     let mut files = Vec::new();
     let mut previews = Vec::new();
     for entry in entries {
-        let source = resources.join(
-            entry
-                .path
-                .strip_prefix("resources/")
-                .unwrap_or(&entry.path),
-        );
-        let data = std::fs::read(&source)
-            .map_err(|e| format!("documento incluso non leggibile ({}): {e}", source.display()))?;
+        let source = safe_target(resources, &entry.path)?;
+        let data = std::fs::read(&source).map_err(|e| {
+            format!(
+                "documento incluso non leggibile ({}): {e}",
+                source.display()
+            )
+        })?;
         files.push((entry.path.clone(), data));
         if !entry.preview.is_empty() {
-            let preview = resources.join(
-                entry
-                    .preview
-                    .strip_prefix("resources/")
-                    .unwrap_or(&entry.preview),
-            );
+            let preview = safe_target(resources, &entry.preview)?;
             if let Ok(svg) = std::fs::read(&preview) {
                 previews.push((entry.preview.clone(), svg));
             }
@@ -530,10 +470,15 @@ fn read_remote_files(
     let mut files = Vec::new();
     let mut previews = Vec::new();
     for entry in entries {
-        let relative = entry
-            .path
-            .strip_prefix("resources/")
-            .unwrap_or(&entry.path);
+        for path in [&entry.path, &entry.preview] {
+            if !path.is_empty() {
+                safe_target(resources, path)?;
+                if path.contains(['%', '?', '#', '\\']) {
+                    return Err("Percorso remoto non valido".into());
+                }
+            }
+        }
+        let relative = entry.path.strip_prefix("resources/").unwrap_or(&entry.path);
         let data = remote_get(&client, &format!("{REMOTE_ROOT}{relative}"))?;
         files.push((entry.path.clone(), data));
         if !entry.preview.is_empty() {
@@ -545,9 +490,6 @@ fn read_remote_files(
                 previews.push((entry.preview.clone(), svg));
             }
         }
-        // Le anteprime locali restano valide se il documento non ne ha una
-        // nuova: meglio non bloccare l'aggiornamento per un'anteprima.
-        let _ = resources;
     }
     Ok((files, previews))
 }
@@ -563,6 +505,7 @@ pub fn update(
     source: &str,
     confirm: bool,
 ) -> Result<LibraryPackageUpdate, String> {
+    crate::dev_library::check_output(resources, &library_root(data_dir))?;
     let id = package_id.trim_start_matches("library:");
     let bundled = crate::universal::load_library_manifest(resources);
     let package = bundled_packages(&bundled)
@@ -572,7 +515,8 @@ pub fn update(
     let source = match source {
         "inclusa" | "bundled" => "inclusa",
         "repository" | "remote" => "repository",
-        _ => "auto",
+        "auto" => "auto",
+        _ => return Err("Sorgente pacchetto non valida".into()),
     };
     if source != "inclusa" {
         let remote = match source {
@@ -580,26 +524,31 @@ pub fn update(
             _ => fetch_remote_manifest().ok(),
         };
         if let Some(remote) = remote {
-            if let Some(remote_package) =
-                remote.packages.iter().find(|item| item.id == id).cloned()
+            if let Some(remote_package) = remote.packages.iter().find(|item| item.id == id).cloned()
             {
                 if is_newer(&remote_package.version, &package.version) || source == "repository" {
+                    let requirements = generations::requirements(&remote, id)?;
                     let entries: Vec<LibraryEntry> = remote
                         .entries
                         .into_iter()
                         .filter(|entry| entry.category_id == id)
                         .collect();
                     let (files, previews) = read_remote_files(resources, &entries)?;
-                    return install_entries(
+                    return generations::install(
                         data_dir,
+                        &bundled,
                         &remote_package,
                         &entries,
                         &files,
                         &previews,
                         "repository",
                         confirm,
+                        requirements,
                     );
                 }
+            }
+            if source == "repository" {
+                return Err("Pacchetto assente nel repository".into());
             }
         } else if source == "repository" {
             return Err("rete non disponibile: aggiornamento dal repository non eseguito".into());
@@ -612,14 +561,16 @@ pub fn update(
         .cloned()
         .collect();
     let (files, previews) = read_bundled_files(resources, &entries)?;
-    install_entries(
+    generations::install(
         data_dir,
+        &bundled,
         &package,
         &entries,
         &files,
         &previews,
         "inclusa",
         confirm,
+        generations::requirements(&bundled, id)?,
     )
 }
 
@@ -631,12 +582,20 @@ pub fn update_all(
     confirm: bool,
 ) -> LibraryPackagesUpdateReport {
     let bundled = crate::universal::load_library_manifest(resources);
-    let remote = fetch_remote_manifest().ok();
+    let remote = if matches!(source, "inclusa" | "bundled") {
+        None
+    } else {
+        fetch_remote_manifest().ok()
+    };
     let state = status(&bundled, data_dir, remote.as_ref());
     let mut packages = Vec::new();
     let mut warnings = Vec::new();
     let mut failed = 0usize;
-    for package in state.packages.iter().filter(|item| item.status == "aggiornabile") {
+    for package in state
+        .packages
+        .iter()
+        .filter(|item| item.status == "aggiornabile")
+    {
         match update(resources, data_dir, &package.id, source, confirm) {
             Ok(update) => packages.push(update),
             Err(error) => {
@@ -645,7 +604,7 @@ pub fn update_all(
             }
         }
     }
-    let updated = packages.len();
+    let updated = packages.iter().filter(|p| p.updated).count();
     LibraryPackagesUpdateReport {
         source: source.to_string(),
         packages,
@@ -753,6 +712,7 @@ mod tests {
                 documents: 1,
             }],
             entries: vec![entry("a1", "aac", "library/templates/a1.caadoc")],
+            retired: Vec::new(),
             report: serde_json::Value::Null,
         }
     }
@@ -770,6 +730,15 @@ mod tests {
         dir
     }
 
+    fn sample_file() -> Vec<u8> {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("test.caadoc");
+        let mut doc = crate::universal::build_document("a1", "Prova", "mixed", "A4", "portrait");
+        crate::universal::add_flow_page(&mut doc, "home", "Pagina").unwrap();
+        crate::universal_build::save_universal(&path, &doc, &[]).unwrap();
+        std::fs::read(path).unwrap()
+    }
+
     #[test]
     fn newer_versions_are_compared_numerically() {
         assert!(is_newer("2026.11", "2026.9"));
@@ -782,10 +751,7 @@ mod tests {
         let data = temp_dir("status");
         let bundled = manifest("2026.11");
         let entries = bundled.entries.clone();
-        let files = vec![(
-            "library/templates/a1.caadoc".to_string(),
-            b"contenuto".to_vec(),
-        )];
+        let files = vec![("library/templates/a1.caadoc".to_string(), sample_file())];
         install_entries(
             &data,
             &bundled.packages[0],
@@ -802,9 +768,13 @@ mod tests {
             state.packages[0].installed_version.as_deref(),
             Some("2026.11")
         );
-        assert!(data
-            .join("library/templates/a1.caadoc")
-            .exists());
+        let overlay = overlay_manifest(&data).unwrap();
+        assert_eq!(overlay.entries.len(), 1);
+        assert!(data.join(&overlay.entries[0].path).exists());
+        assert_eq!(
+            std::fs::read(data.join(&overlay.entries[0].path)).unwrap(),
+            files[0].1
+        );
     }
 
     #[test]
@@ -812,10 +782,7 @@ mod tests {
         let data = temp_dir("stale");
         let bundled = manifest("2026.11");
         let entries = bundled.entries.clone();
-        let files = vec![(
-            "library/templates/a1.caadoc".to_string(),
-            b"vecchio".to_vec(),
-        )];
+        let files = vec![("library/templates/a1.caadoc".to_string(), sample_file())];
         let mut old = bundled.packages[0].clone();
         old.version = "2026.09".to_string();
         install_entries(&data, &old, &entries, &files, &[], "inclusa", false).unwrap();
@@ -844,7 +811,10 @@ mod tests {
             true,
         )
         .unwrap();
-        assert_eq!(status(&bundled, &data, None).packages[0].status, "aggiornato");
+        assert_eq!(
+            status(&bundled, &data, None).packages[0].status,
+            "aggiornato"
+        );
     }
 
     #[test]
@@ -882,6 +852,7 @@ mod tests {
                 entry("a1", "aac", "library/templates/a1.caadoc"),
                 entry("s1", "schede", "library/templates/s1.caadoc"),
             ],
+            retired: Vec::new(),
             report: serde_json::Value::Null,
         };
         let overlay = LibraryManifest {
@@ -898,6 +869,7 @@ mod tests {
                 entry("a1", "aac", "library/templates/a1.caadoc"),
                 entry("a2", "aac", "library/templates/a2.caadoc"),
             ],
+            retired: Vec::new(),
             report: serde_json::Value::Null,
         };
         let merged = merge(&bundled, &overlay);
@@ -912,5 +884,67 @@ mod tests {
                 .map(|package| package.version.as_str()),
             Some("2026.12")
         );
+    }
+
+    #[test]
+    fn interrupted_activation() {
+        fn apply(
+            data: &Path,
+            version: &str,
+            content: Vec<u8>,
+        ) -> Result<LibraryPackageUpdate, String> {
+            let m = manifest(version);
+            install_entries(
+                data,
+                &m.packages[0],
+                &m.entries,
+                &[(m.entries[0].path.clone(), content)],
+                &[],
+                "inclusa",
+                true,
+            )
+        }
+        if let Some(data) = std::env::var_os("CAA_TEST_INTERRUPT_INSTALL") {
+            apply(Path::new(&data), "2", sample_file()).unwrap();
+            panic!("Interruzione mancata");
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let data = dir.path();
+        let resources = tempfile::tempdir().unwrap();
+        let bytes = sample_file();
+        apply(data, "1", bytes.clone()).unwrap();
+        let state = || std::fs::read(data.join("library/.package-state.json")).unwrap();
+        let before = state();
+        assert!(!apply(data, "1", bytes.clone()).unwrap().updated);
+        assert!(apply(data, "1", vec![0]).is_err());
+        assert!(apply(data, "2", vec![0]).is_err());
+        let child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "library_packages::tests::interrupted_activation"])
+            .env("CAA_TEST_INTERRUPT_INSTALL", data)
+            .status()
+            .unwrap();
+        assert_eq!(child.code(), Some(86));
+        assert_eq!(before, state());
+        let undo = || {
+            status(&manifest("1"), data, None)
+                .rollback
+                .unwrap()
+                .revision
+        };
+        let stale = undo();
+        apply(data, "2", bytes).unwrap();
+        let current = undo();
+        assert!(rollback(resources.path(), data, &stale, true).is_err());
+        assert!(rollback(resources.path(), data, &current, false).is_err());
+        rollback(resources.path(), data, &current, true).unwrap();
+        assert_eq!(
+            status(&manifest("1"), data, None).packages[0]
+                .installed_version
+                .as_deref(),
+            Some("1")
+        );
+        assert_ne!(undo(), stale);
+        rollback(resources.path(), data, &undo(), true).unwrap();
+        assert!(status(&manifest("1"), data, None).rollback.is_none());
     }
 }

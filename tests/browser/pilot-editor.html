@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="it">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Prova locale dell’editor</title>
+<div id="panel" style="height:100vh"></div>
+<script type="module">
+import {mount,unmount} from "svelte";
+import "../../src/app.css";
+import UniversalEditor from "../../src/lib/components/UniversalEditor.svelte";
+let app;
+window.loadPilot=async doc=>{
+  if(app)await unmount(app);
+  window.speech=[];
+  const unexpected=()=>{throw Error("Comando inatteso")};
+  app=mount(UniversalEditor,{target:document.getElementById("panel"),props:{
+    document:doc,readOnly:true,embedded:true,onSpeak:text=>speech.push(text),
+    onClose:unexpected,onToast:unexpected,onSave:unexpected,onExport:unexpected
+  }});
+};
+</script>
+</html>

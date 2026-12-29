@@ -1,15 +1,6 @@
 #!/usr/bin/env python3
-"""Applica alla libreria pubblicata le scelte di `curate_library.py`.
-
-`template build-all` ricostruisce i documenti dalle specifiche, ma senza il
-catalogo ARASAAC nel repository i pittogrammi già incorporati andrebbero persi.
-Questa operazione è quindi volutamente conservativa: mantiene i documenti e le
-anteprime esistenti, rimuove soltanto le voci archiviate e riscrive il manifest
-con le stesse voci rimaste, allineate alla tassonomia corrente.
-
-Uso:
-    git checkout -- resources/library
-    python3 scripts/apply_curation.py --confirm
+"""Analisi storica in sola lettura. Per le modifiche usare l’Editor universale.
+Vedi docs/PIANO_LIBRERIA_EDITOR.md e agent-skill/references/workflows.md.
 """
 
 from __future__ import annotations
@@ -46,8 +37,7 @@ def archived_ids() -> set[str]:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--confirm", action="store_true")
-    args = parser.parse_args()
+    parser.parse_args()
 
     raw = subprocess.run(
         ["git", "show", "HEAD:resources/library/manifest.json"],
@@ -66,39 +56,7 @@ def main() -> int:
     print(f"da mantenere: {len(kept)}")
     print(f"da rimuovere: {len(dropped)}")
 
-    if not args.confirm:
-        print("\ndry-run: nessun file modificato.")
-        return 0
-
-    for entry in dropped:
-        for relative in (entry.get("path"), entry.get("preview")):
-            if not relative:
-                continue
-            target = ROOT / "resources" / relative.removeprefix("resources/")
-            if target.exists() and target.is_file():
-                target.unlink()
-        preview = entry.get("preview") or f"library/previews/{entry['id']}.svg"
-        base = ROOT / "resources" / preview.removeprefix("resources/")
-        for candidate in [base, *base.parent.glob(f"{entry['id']}-p*.svg")]:
-            if candidate.exists() and candidate.is_file():
-                candidate.unlink()
-
-    manifest["entries"] = kept
-    report = manifest.get("report")
-    if isinstance(report, dict):
-        boards = sum(1 for entry in kept if entry.get("source_type") == "board")
-        report["built"] = len(kept)
-        report["valid"] = len(kept)
-        report["modifiable"] = len(kept)
-        report["templates_built"] = len(kept) - boards
-        report["boards_built"] = boards
-    MANIFEST.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-
-    for junk in LIBRARY.rglob("._*"):
-        if junk.is_file():
-            junk.unlink()
-
-    print(f"\nmanifest riscritto con {len(kept)} voci.")
+    print("Sola lettura. Per ritirare materiali usa l’Editor universale.")
     return 0
 
 

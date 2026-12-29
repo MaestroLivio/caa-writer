@@ -16,7 +16,7 @@ e le versioni dei documenti nella cartella dedicata. Su un altro computer scegli
 
 ## Stato attuale (verificare sempre su questa macchina)
 
-Versione corrente del codice: **0.19.2** (27 dicembre 2026). Gli installer sono nella
+Versione corrente del codice: **0.20.0** (29 dicembre 2026). Gli installer sono nella
 [pagina delle release](https://github.com/MaestroLivio/caa-writer/releases).
 
 Il software è in **sviluppo iniziale** e non va considerato stabile: vedi
@@ -143,7 +143,7 @@ Non commerciale, Condividi allo stesso modo): vale per codice, documentazione, t
 pittogrammi originali. Vedi `LICENSES/README.md` e `docs/LICENSES.md` per il dettaglio componente
 per componente.
 
-I **pittogrammi ARASAAC** non sono nel repository: l'applicazione li cerca nella API pubblica di
+Il **catalogo ARASAAC** non è nel repository. Alcuni materiali includono pittogrammi incorporati, censiti nell’[inventario](docs/INVENTARIO_ATTRIBUZIONI.csv). L’applicazione cerca altri simboli tramite l’API pubblica di
 ARASAAC e li conserva nelle copie locali dell'utente. Restano sotto **CC BY-NC-SA 4.0** (autore
 Sergio Palao, titolare dei diritti ARASAAC — Governo di Aragona); autore, licenza, URL della fonte e
 titolare sono mostrati nell'interfaccia e registrati accanto a ogni simbolo. Gli altri repertori di

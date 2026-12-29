@@ -1,58 +1,22 @@
 #!/usr/bin/env python3
-"""
-Ridisegna tutti i pacchetti della libreria.
-
-Per ognuno dei 350 documenti del catalogo:
-
-  * applica un sistema grafico unico (raggi 2,4 mm, bordi leggeri, spaziature,
-    margine pagina 10 mm) e un accento di genere — colore diverso per schede,
-    agende, TEACCH, storie sociali, giochi, materiali comportamentali,
-    stampabili, storie in CAA e comunicazione aumentativa — in modo che si
-    riconosca a colpo d'occhio il tipo di materiale;
-  * costruisce una gerarchia didattica costante: titolo (fascia piena) →
-    sottotitolo → obiettivo (badge) → istruzione (riquadro tinto) → attività
-    (domanda, risposta, caselle) → nota per l'adulto (testo attenuato);
-  * colora le celle di vocabolario per classe di parola (chiave Fitzgerald) con
-    liste esplicite; le parole non elencate restano neutre;
-  * tratteggia i riquadri senza pittogramma invece di inventare un simbolo;
-  * compila `accessibility.label` su ogni elemento e imposta `large_text` su
-    titoli, istruzioni, domande, badge e navigazione.
-
-Nessun testo, simbolo, licenza o metadato di contenuto viene modificato: si
-toccano solo stile e metadati di accessibilità. Il `.caadoc` viene riscritto
-sostituendo soltanto `document.json` — gli asset restano identici — e le
-anteprime vengono rigenerate dal renderer ufficiale (`dev.library.preview`).
-
-Uso:
-  python3 scripts/redesign_library_packages.py                   # dry-run
-  python3 scripts/redesign_library_packages.py --apply           # scrive
-  python3 scripts/redesign_library_packages.py --category schede --limit 2
+"""Analisi storica in sola lettura. Per le modifiche usare l’Editor universale.
+Vedi docs/PIANO_LIBRERIA_EDITOR.md e agent-skill/references/workflows.md.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
-import os
 import re
-import shutil
-import subprocess
 import sys
-import tempfile
 import zipfile
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
-# Versione dei pacchetti scritta nel manifest. Va incrementata quando i
-# documenti di una categoria cambiano: è il valore che l'app confronta con la
-# copia installata e con il repository per proporre l'aggiornamento.
-PACKAGE_VERSION = "2026.11"
-
 ROOT = Path(__file__).resolve().parent.parent
 RESOURCES = ROOT / "resources"
 CATALOG = RESOURCES / "library" / "manifest.json"
-CLI = ROOT / "src-tauri" / "target" / "debug" / "caa-cli"
 
 # ---------------------------------------------------------------- generi ---
 # Ogni categoria ha un accento scuro (testo bianco sopra ≥4,5:1) e una tinta
@@ -517,83 +481,16 @@ def read_payload(path: Path) -> dict:
         return json.loads(zf.read("document.json"))
 
 
-def rewrite_document(path: Path, payload: dict) -> None:
-    """Sostituisce solo `document.json` nel `.caadoc`: gli asset restano
-    identici, quindi il documento non raddoppia i pittogrammi."""
-    with zipfile.ZipFile(path) as zf:
-        entries = [(info.filename, zf.read(info.filename)) for info in zf.infolist()]
-    with tempfile.TemporaryDirectory(prefix="caa-library-") as tmp:
-        tmpdir = Path(tmp)
-        for name, data in entries:
-            if name == "document.json":
-                continue
-            target = tmpdir / name
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(data)
-        (tmpdir / "document.json").write_text(
-            json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
-            encoding="utf-8",
-        )
-        out = tmpdir / "out.caadoc"
-        with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as zf:
-            for item in sorted(tmpdir.rglob("*")):
-                if item.is_file() and item.name != "out.caadoc":
-                    zf.write(item, item.relative_to(tmpdir).as_posix())
-        shutil.move(str(out), path)
-
-
-def run_cli(requests, method_timeout: int = 600) -> dict:
-    env = dict(os.environ)
-    env["CAA_WRITER_DEV_LIBRARY"] = "1"
-    command = [str(CLI), "--no-bridge", "--resources", str(RESOURCES), "rpc"]
-    process = subprocess.Popen(
-        command,
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        env=env,
-    )
-    results = {}
-    try:
-        for request in requests:
-            process.stdin.write(json.dumps(request, ensure_ascii=False) + "\n")
-            process.stdin.flush()
-            line = process.stdout.readline()
-            if not line:
-                break
-            try:
-                results[request["id"]] = json.loads(line)
-            except json.JSONDecodeError:
-                results[request["id"]] = {"ok": False, "error": "risposta non JSON"}
-    finally:
-        try:
-            process.stdin.close()
-        except Exception:
-            pass
-        process.wait(timeout=method_timeout)
-        stderr = process.stderr.read()
-        if stderr.strip():
-            print(stderr.strip()[:2000], file=sys.stderr)
-    return results
-
-
 def main() -> int:
     parser = argparse.ArgumentParser(description="Ridisegna i pacchetti della libreria.")
-    parser.add_argument("--apply", action="store_true", help="scrive i documenti")
     parser.add_argument("--category", default="", help="solo una categoria")
     parser.add_argument("--limit", type=int, default=0, help="numero massimo di documenti")
     parser.add_argument("--only", default="", help="solo un documento (id)")
-    parser.add_argument("--no-preview", action="store_true", help="non rigenera le anteprime")
     args = parser.parse_args()
 
     if not CATALOG.exists():
         print(f"Catalogo non trovato: {CATALOG}", file=sys.stderr)
         return 2
-    if args.apply and not CLI.exists():
-        print(f"CLI di debug non trovata: {CLI}", file=sys.stderr)
-        return 2
-
     catalog = load_catalog()
     targets = [e for e in catalog.get("entries", []) if e.get("category_id") in GENRES]
     if args.category:
@@ -604,10 +501,9 @@ def main() -> int:
     if args.limit:
         targets = targets[: args.limit]
 
-    print(f"Documenti selezionati: {len(targets)} (apply={args.apply})")
+    print(f"Documenti selezionati: {len(targets)}")
     stats_total = Counter()
     per_category = Counter()
-    prepared = {}
     for index, entry in enumerate(targets, start=1):
         path = RESOURCES / entry["path"]
         if not path.exists():
@@ -622,72 +518,14 @@ def main() -> int:
         stats = redesign_document(document, genre)
         stats_total.update(stats)
         per_category[entry["category_id"]] += 1
-        prepared[index] = (entry, payload)
 
     print(f"Elementi ridisegnati: {stats_total['elementi']}")
     print("Documenti per categoria:", dict(per_category))
     for kind, count in sorted(stats_total.items()):
         if kind.startswith("tipo:"):
             print(f"  {kind[5:]:16} {count}")
-    if not args.apply:
-        print("Dry-run: nessun file modificato. Usa --apply per scrivere.")
-        return 0
-
-    written, failed = [], []
-    for index, (entry, payload) in prepared.items():
-        try:
-            rewrite_document(RESOURCES / entry["path"], payload)
-            written.append(index)
-        except Exception as error:  # noqa: BLE001 - riportato, non nascosto
-            failed.append((entry["id"], f"scrittura: {error}"))
-    print(f"Documenti riscritti: {len(written)} — errori: {len(failed)}")
-
-    preview_ok = 0
-    if not args.no_preview:
-        requests = [
-            {
-                "id": index,
-                "method": "dev.library.preview",
-                "params": {"path": prepared[index][0]["path"]},
-            }
-            for index in written
-        ]
-        previews = run_cli(requests) if requests else {}
-        for index in written:
-            entry = prepared[index][0]
-            response = previews.get(index) or {}
-            result = response.get("result") or {}
-            svg = result.get("svg") if isinstance(result, dict) else None
-            if response.get("ok") and svg:
-                target = RESOURCES / entry["preview"]
-                target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_text(svg, encoding="utf-8")
-                preview_ok += 1
-            else:
-                failed.append((entry["id"], "anteprima: " + str(response.get("error"))))
-    print(f"Anteprime rigenerate: {preview_ok}/{len(written)}")
-
-    catalog = load_catalog()
-    saved = {prepared[index][0]["id"]: prepared[index][0] for index in written}
-    updated = 0
-    for entry in catalog.get("entries", []):
-        if entry.get("id") not in saved:
-            continue
-        genre = GENRES.get(entry["category_id"], DEFAULT_GENRE)
-        tags = entry.setdefault("tags", [])
-        for tag in ("accessibilità", "gerarchia didattica", "design 2026", genre["name"]):
-            if tag not in tags:
-                tags.append(tag)
-                updated += 1
-    catalog["generated_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    catalog["packages"] = package_versions(catalog)
-    catalog["version"] = max(2, int(catalog.get("version") or 1))
-    CATALOG.write_text(json.dumps(catalog, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"Catalogo: {updated} etichette aggiunte, {len(catalog['packages'])} pacchetti versionati.")
-
-    for document_id, error in failed[:10]:
-        print(f"  ! {document_id}: {error}", file=sys.stderr)
-    return 1 if failed else 0
+    print("Sola lettura. Nessun file modificato.")
+    return 0
 
 
 if __name__ == "__main__":

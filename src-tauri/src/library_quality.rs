@@ -4,7 +4,7 @@
 //! problemi che un modello non deve nascondere (elementi fuori pagina,
 //! istruzioni mancanti, celle vuote, pittogrammi assenti, testi duplicati).
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
 
 use serde::Serialize;
@@ -15,6 +15,10 @@ use crate::universal::{self, LibraryEntry, LibraryManifest, RenderedDocument, Un
 #[derive(Debug, Clone, Serialize)]
 pub struct QualityIssue {
     pub document_id: String,
+    pub package_id: String,
+    pub page_id: Option<String>,
+    pub element_id: Option<String>,
+    pub cell_id: Option<String>,
     pub severity: String,
     pub code: String,
     pub message: String,
@@ -24,6 +28,10 @@ pub struct QualityIssue {
 pub struct LibraryQualityReport {
     pub documents: usize,
     pub valid: usize,
+    pub issues_total: usize,
+    pub affected_pages: usize,
+    pub affected_positions: usize,
+    pub by_code: BTreeMap<String, usize>,
     pub errors: usize,
     pub warnings: usize,
     pub by_category: Vec<CategoryQuality>,
@@ -46,20 +54,38 @@ pub fn check_document(
 ) -> Vec<QualityIssue> {
     let class = template_catalog::classify(entry);
     let mut issues = Vec::new();
-    let mut push = |severity: &str, code: &str, message: String| {
+    let mut emit = |page: Option<&str>,
+                    element: Option<&str>,
+                    cell: Option<&str>,
+                    severity: &str,
+                    code: &str,
+                    message: String| {
         issues.push(QualityIssue {
             document_id: entry.id.clone(),
+            package_id: class.category_id.clone(),
+            page_id: page.map(str::to_owned),
+            element_id: element.map(str::to_owned),
+            cell_id: cell.map(str::to_owned),
             severity: severity.to_string(),
             code: code.to_string(),
             message,
         });
     };
+    let mut push = |severity, code, message| emit(None, None, None, severity, code, message);
     if document.pages.is_empty() {
-        push("errore", "pagine-assenti", "il documento non ha pagine".to_string());
+        push(
+            "errore",
+            "pagine-assenti",
+            "il documento non ha pagine".to_string(),
+        );
         return issues;
     }
     if document.title.trim().is_empty() {
-        push("errore", "titolo-assente", "il documento non ha titolo".to_string());
+        push(
+            "errore",
+            "titolo-assente",
+            "il documento non ha titolo".to_string(),
+        );
     }
     if rendered.pages.len() != document.pages.len() {
         push(
@@ -83,10 +109,21 @@ pub fn check_document(
     for (page, rendered_page) in document.pages.iter().zip(rendered.pages.iter()) {
         let mut text_seen: HashSet<String> = HashSet::new();
         for element in &page.elements {
+            let mut push = |cell: Option<&str>, severity, code, message| {
+                emit(
+                    Some(&page.id),
+                    Some(&element.id),
+                    cell,
+                    severity,
+                    code,
+                    message,
+                )
+            };
             let normalized_text = element.text.trim().to_lowercase();
             if !normalized_text.is_empty() {
                 if element.kind == "title" && !text_seen.insert(normalized_text.clone()) {
                     push(
+                        None,
                         "avviso",
                         "testo-duplicato",
                         format!("pagina {}: titolo ripetuto «{}»", page.id, element.text),
@@ -95,6 +132,7 @@ pub fn check_document(
                 if normalized_text == document.title.trim().to_lowercase() {
                     if !heading_seen.insert(page.id.clone()) {
                         push(
+                            None,
                             "avviso",
                             "titolo-ripetuto",
                             format!("pagina {}: il titolo è ripetuto più volte", page.id),
@@ -127,8 +165,14 @@ pub fn check_document(
             }
             if matches!(
                 element.kind.as_str(),
-                "question" | "answer_line" | "handwriting_line" | "checkbox" | "matching"
-                    | "ten_frame" | "number_line" | "timeline"
+                "question"
+                    | "answer_line"
+                    | "handwriting_line"
+                    | "checkbox"
+                    | "matching"
+                    | "ten_frame"
+                    | "number_line"
+                    | "timeline"
             ) {
                 exercise_parts += 1;
             }
@@ -150,12 +194,14 @@ pub fn check_document(
                 let capacity = (grid.columns * grid.rows) as usize;
                 if grid.cells.is_empty() {
                     push(
+                        None,
                         "errore",
                         "griglia-vuota",
                         format!("{}: griglia senza celle", element.id),
                     );
                 } else if grid.cells.len() < capacity {
                     push(
+                        None,
                         "avviso",
                         "griglia-incompleta",
                         format!(
@@ -170,6 +216,7 @@ pub fn check_document(
                 for cell in &grid.cells {
                     if !cell_ids.insert(cell.id.as_str()) {
                         push(
+                            Some(&cell.id),
                             "errore",
                             "cella-duplicata",
                             format!("{}: cella duplicata {}", element.id, cell.id),
@@ -177,6 +224,7 @@ pub fn check_document(
                     }
                     if cell.missing_symbol {
                         push(
+                            Some(&cell.id),
                             "avviso",
                             "pittogramma-assente",
                             format!("{}: «{}» non ha un pittogramma", cell.id, cell.text),
@@ -189,6 +237,7 @@ pub fn check_document(
                 }
                 if filled == 0 {
                     push(
+                        None,
                         "errore",
                         "griglia-senza-contenuto",
                         format!("{}: nessuna cella visibile", element.id),
@@ -202,13 +251,21 @@ pub fn check_document(
                 .unwrap_or(false)
             {
                 push(
+                    None,
                     "avviso",
                     "pittogramma-assente",
-                    format!("{}: «{}» resta testo, senza simbolo", element.id, element.text),
+                    format!(
+                        "{}: «{}» resta testo, senza simbolo",
+                        element.id, element.text
+                    ),
                 );
             }
-            if element.kind == "text" && element.style.font_size > 0.0 && element.style.font_size < 2.4 {
+            if element.kind == "text"
+                && element.style.font_size > 0.0
+                && element.style.font_size < 2.4
+            {
                 push(
+                    None,
                     "avviso",
                     "testo-piccolo",
                     format!(
@@ -223,6 +280,7 @@ pub fn check_document(
                 && element.symbol_id.is_none()
             {
                 push(
+                    None,
                     "avviso",
                     "simbolo-non-risolto",
                     format!("{}: simbolo non risolto per «{}»", element.id, element.text),
@@ -230,6 +288,16 @@ pub fn check_document(
             }
         }
         for element in &rendered_page.elements {
+            let mut push = |severity, code, message| {
+                emit(
+                    Some(&page.id),
+                    Some(&element.id),
+                    None,
+                    severity,
+                    code,
+                    message,
+                )
+            };
             if !element.visible {
                 continue;
             }
@@ -254,12 +322,18 @@ pub fn check_document(
                 push(
                     "avviso",
                     "elemento-minuscolo",
-                    format!("{}: dimensione {}×{} mm", element.id, element.w_mm, element.h_mm),
+                    format!(
+                        "{}: dimensione {}×{} mm",
+                        element.id, element.w_mm, element.h_mm
+                    ),
                 );
             }
         }
         if page.elements.is_empty() {
-            push(
+            emit(
+                Some(&page.id),
+                None,
+                None,
                 "errore",
                 "pagina-vuota",
                 format!("pagina {}: nessun elemento", page.id),
@@ -267,6 +341,7 @@ pub fn check_document(
         }
     }
 
+    let mut push = |severity, code, message| emit(None, None, None, severity, code, message);
     if class.category_id == "schede" {
         if !instruction_found {
             push(
@@ -310,6 +385,50 @@ pub fn check_document(
     issues
 }
 
+/// La redazione deve controllare gli originali, anche quando il profilo ha un overlay.
+pub fn scan_bundled(
+    resources: &Path,
+    only_pilots: bool,
+    max_issues: usize,
+) -> Result<LibraryQualityReport, String> {
+    let path = resources.join("library/manifest.json");
+    let bytes = std::fs::read(path).map_err(|e| format!("Lettura catalogo: {e}"))?;
+    let mut manifest: LibraryManifest =
+        serde_json::from_slice(&bytes).map_err(|e| format!("Catalogo non valido: {e}"))?;
+    let mut ids = HashSet::new();
+    for entry in &mut manifest.entries {
+        if entry.id.is_empty() || !ids.insert(entry.id.clone()) {
+            return Err(format!("ID assente o duplicato nel catalogo: {}", entry.id));
+        }
+        template_catalog::normalize_entry(entry);
+    }
+    Ok(scan(
+        resources,
+        resources,
+        manifest,
+        only_pilots,
+        max_issues,
+    ))
+}
+
+/// Filtrare prima del conteggio. Il limite si applica ai soli dettagli.
+pub fn scan(
+    resources: &Path,
+    data_dir: &Path,
+    mut manifest: LibraryManifest,
+    only_pilots: bool,
+    max_issues: usize,
+) -> LibraryQualityReport {
+    if only_pilots {
+        manifest
+            .entries
+            .retain(|entry| entry.id.starts_with("pilota_"));
+    }
+    let mut report = validate_manifest(resources, data_dir, &manifest);
+    report.issues.truncate(max_issues);
+    report
+}
+
 pub fn validate_manifest(
     resources: &Path,
     data_dir: &Path,
@@ -336,6 +455,10 @@ pub fn validate_manifest(
             Err(error) => {
                 issues.push(QualityIssue {
                     document_id: entry.id.clone(),
+                    package_id: class.category_id.clone(),
+                    page_id: None,
+                    element_id: None,
+                    cell_id: None,
                     severity: "errore".to_string(),
                     code: "documento-non-raggiungibile".to_string(),
                     message: error,
@@ -349,6 +472,10 @@ pub fn validate_manifest(
             Err(error) => {
                 issues.push(QualityIssue {
                     document_id: entry.id.clone(),
+                    package_id: class.category_id.clone(),
+                    page_id: None,
+                    element_id: None,
+                    cell_id: None,
                     severity: "errore".to_string(),
                     code: "documento-non-valido".to_string(),
                     message: error,
@@ -362,6 +489,10 @@ pub fn validate_manifest(
             Err(error) => {
                 issues.push(QualityIssue {
                     document_id: entry.id.clone(),
+                    package_id: class.category_id.clone(),
+                    page_id: None,
+                    element_id: None,
+                    cell_id: None,
                     severity: "errore".to_string(),
                     code: "rendering-fallito".to_string(),
                     message: error,
@@ -391,19 +522,37 @@ pub fn validate_manifest(
         .iter()
         .filter(|issue| issue.severity == "avviso")
         .count();
+    let mut by_code = BTreeMap::new();
+    let mut pages = HashSet::new();
+    let mut positions = HashSet::new();
+    for issue in &issues {
+        *by_code.entry(issue.code.clone()).or_default() += 1;
+        if let Some(page) = &issue.page_id {
+            pages.insert((&issue.document_id, page));
+            if let Some(element) = &issue.element_id {
+                positions.insert((&issue.document_id, page, element, &issue.cell_id));
+            }
+        }
+    }
     LibraryQualityReport {
+        issues_total: issues.len(),
+        affected_pages: pages.len(),
+        affected_positions: positions.len(),
+        by_code,
         documents: manifest.entries.len(),
         valid,
         errors,
         warnings,
         by_category: by_category
             .into_iter()
-            .map(|(category, (documents, errors, warnings))| CategoryQuality {
-                category,
-                documents,
-                errors,
-                warnings,
-            })
+            .map(
+                |(category, (documents, errors, warnings))| CategoryQuality {
+                    category,
+                    documents,
+                    errors,
+                    warnings,
+                },
+            )
             .collect(),
         issues,
         generated_at: crate::util::now_iso(),
@@ -413,6 +562,38 @@ pub fn validate_manifest(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn repeated_local_ids_keep_their_page_and_cell() {
+        let mut doc = UniversalDocument::empty("doc", "Prova", "document");
+        let mut grid = universal::new_element("same", "grid", "");
+        let mut data = universal::GridData::default();
+        data.columns = 1;
+        data.rows = 1;
+        data.cells = vec![universal::GridCell {
+            id: "c".into(),
+            missing_symbol: true,
+            ..Default::default()
+        }];
+        grid.grid = Some(data);
+        doc.pages[0].elements = vec![grid];
+        let mut second = doc.pages[0].clone();
+        second.id = "second".into();
+        second.is_home = false;
+        doc.pages.push(second);
+        let rendered = doc.render().unwrap();
+        let issues = check_document(&LibraryEntry::default(), &doc, &rendered);
+        let affected: Vec<_> = issues
+            .iter()
+            .filter(|i| i.code == "pittogramma-assente")
+            .collect();
+        assert_eq!(affected.len(), 2);
+        assert_ne!(affected[0].page_id, affected[1].page_id);
+        for issue in affected {
+            assert_eq!(issue.element_id.as_deref(), Some("same"));
+            assert_eq!(issue.cell_id.as_deref(), Some("c"));
+        }
+    }
 
     #[test]
     fn empty_page_is_an_error() {
