@@ -56,17 +56,21 @@ fn design_three_clients() {
     save_reviewed(&engine, &edited.document, path, &revision).unwrap();
     let stale = save_reviewed(&engine, &edited.document, path, &revision).unwrap_err();
     assert_eq!(stale, crate::dev_design::STALE);
+    // Cargo può collocare il test in deps/ o in build/<crate>/<hash>/...
+    let test_exe = std::env::current_exe().unwrap();
+    let binaries = test_exe
+        .ancestors()
+        .find(|dir| {
+            ["caa-cli", "caa-mcp"].iter().all(|name| {
+                dir.join(format!("{name}{}", std::env::consts::EXE_SUFFIX))
+                    .is_file()
+            })
+        })
+        .expect("Compilare caa-cli e caa-mcp nello stesso profilo del test");
     let status = std::process::Command::new("python3")
         .arg(repo.join("agent-skill/tests/check_parity.py"))
         .arg(root)
-        .arg(
-            std::env::current_exe()
-                .unwrap()
-                .parent()
-                .unwrap()
-                .parent()
-                .unwrap(),
-        )
+        .arg(binaries)
         .status()
         .unwrap();
     assert!(status.success());
