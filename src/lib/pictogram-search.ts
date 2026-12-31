@@ -1,5 +1,5 @@
 import { api } from "./api";
-import { isExplicitContent } from "./content-filter";
+import { explicitOnline, explicitSymbol, isExplicitContent } from "./content-filter";
 import { classify, decisionUsable } from "./decision/client";
 import { isNeuralMethod, rankMap, reorderByScores } from "./decision/ranking";
 import type { Alternative, DocumentSettings } from "./types";
@@ -12,11 +12,15 @@ export async function searchPanelPictograms(
   collection?: string | null,
   onLocal?: (items: Alternative[]) => void,
 ) {
+  if (!settings.show_explicit_symbols && isExplicitContent(query)) {
+    onLocal?.([]);
+    return { local: [], remote: [] };
+  }
   const searchLocal = api.searchSymbols(query, 60, 0, settings.pack_id, settings.commercial_only, collection)
     .then(({ items }) => {
       const local = items.filter((item) =>
         (settings.global_symbols || item.pack_id !== "globalsymbols") &&
-        (settings.show_explicit_symbols || !isExplicitContent(item.label, item.meaning, item.symbol_id))
+        (settings.show_explicit_symbols || !explicitSymbol(item))
       );
       onLocal?.(local);
       return local;
@@ -31,7 +35,7 @@ export async function searchPanelPictograms(
       item.kind === "pittogramma" &&
       (settings.global_symbols || item.provider !== "global-symbols") &&
       (!settings.commercial_only || item.commercial_ok) &&
-      (settings.show_explicit_symbols || (!item.explicit && !isExplicitContent(item.title, item.source)))
+      (settings.show_explicit_symbols || !explicitOnline(item))
     ),
   };
 }

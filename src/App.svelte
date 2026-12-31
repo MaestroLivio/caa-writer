@@ -42,7 +42,7 @@
   import { predictionModifiers } from "./lib/editor/prediction";
   import { classify, decisionUsable, resetDecisionStatus } from "./lib/decision/client";
   import { charLength, isNeuralMethod } from "./lib/decision/ranking";
-  import { isExplicitContent } from "./lib/content-filter";
+  import { explicitToken } from "./lib/content-filter";
   import { rasterizeSymbols } from "./lib/raster";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { listen } from "@tauri-apps/api/event";
@@ -2243,7 +2243,7 @@
               !token.is_punct &&
               !token.hidden &&
               (settings.show_explicit_symbols ||
-                !isExplicitContent(token.surface, token.symbol_label, token.concept_label, token.meaning))
+                !explicitToken(token))
           )
           .map((token) => ({
             surface: token.surface,
@@ -5266,6 +5266,7 @@
   {/key}
 {:else if view === "board"}
   <FreeBoard
+    showExplicit={settings.show_explicit_symbols}
     packId={settings.pack_id}
     commercialOnly={settings.commercial_only}
     initial={freeBoardData}
@@ -5636,6 +5637,7 @@
 
     {#if communicatorOpen && resourceLayout}
       <Communicator
+        showExplicit={settings.show_explicit_symbols}
         doc={resourceLayout}
         onSpeak={(text) => void speak(text)}
         onClose={() => (communicatorOpen = false)}

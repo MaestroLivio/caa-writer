@@ -28,7 +28,15 @@ const MAX_DOWNLOAD_BYTES: usize = 10 * 1024 * 1024;
 const MAX_TERMS: usize = 4;
 /// Cambia quando cambia la semantica dei risultati: invalida la cache vecchia
 /// senza cancellare il database (le righe precedenti restano inutilizzate).
-const CACHE_VERSION: &str = "3";
+const CACHE_VERSION: &str = "4";
+
+fn restricted_arasaac(id: i64) -> bool {
+    static IDS: std::sync::OnceLock<Vec<i64>> = std::sync::OnceLock::new();
+    IDS.get_or_init(|| {
+        serde_json::from_str(include_str!("../../src/lib/explicit-arasaac.json"))
+            .expect("elenco degli ID ARASAAC non valido")
+    }).contains(&id)
+}
 
 fn explicit_metadata(value: &str) -> bool {
     static TERMS: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
@@ -38,7 +46,17 @@ fn explicit_metadata(value: &str) -> bool {
         .flat_map(char::to_lowercase)
         .map(|ch| if ch.is_alphanumeric() { ch } else { ' ' })
         .collect::<String>();
-    let text = format!(" {} ", normalized.split_whitespace().collect::<Vec<_>>().join(" "));
+    let mut text = format!(" {} ", normalized.split_whitespace().collect::<Vec<_>>().join(" "));
+    for food in ["pollo", "tacchino", "anatra"] {
+        for prefix in ["seno di", "seno"] {
+            text = text.replace(&format!(" {prefix} {food} "), &format!(" {food} "));
+        }
+    }
+    for food in ["chicken", "turkey", "duck"] {
+        for cut in ["breast", "breasts"] {
+            text = text.replace(&format!(" {food} {cut} "), &format!(" {food} "));
+        }
+    }
     TERMS
         .get_or_init(|| {
             let words: Vec<String> = serde_json::from_str(include_str!("../../src/lib/explicit-online.json"))
@@ -55,6 +73,8 @@ fn allowed_external_result(db: &Database, result: &OnlineResult) -> bool {
     }
     db.ui_flag("show_explicit_symbols")
         || !(result.explicit
+            || (result.provider == PROVIDER_ARASAAC
+                && result.id.parse().is_ok_and(restricted_arasaac))
             || [Some(result.title.as_str()), Some(result.source.as_str()), result.page_url.as_deref()]
                 .into_iter().flatten().any(explicit_metadata))
 }
@@ -614,7 +634,9 @@ fn parse_arasaac(value: &Value, query: &str) -> OnlineResponse {
                 .unwrap_or_else(|| query.to_string());
             let image_url = format!("https://static.arasaac.org/pictograms/{id}/{id}_300.png");
             results.push(OnlineResult {
-                explicit: false,
+                explicit: restricted_arasaac(id)
+                    || item["sex"].as_bool() == Some(true)
+                    || keywords.iter().any(|keyword| explicit_metadata(keyword)),
                 provider: PROVIDER_ARASAAC.to_string(),
                 id: id.to_string(),
                 title,
@@ -1020,6 +1042,9 @@ pub fn search_global_symbols(db: &Database, term: &str) -> Result<OnlineResponse
                 .to_string(),
         );
     }
+    if !db.ui_flag("show_explicit_symbols") && explicit_metadata(query) {
+        return Err("Ricerca esclusa dal filtro dei contenuti espliciti.".into());
+    }
     const CACHE_PROVIDER: &str = "global-symbols-eng";
     match fetch_global_symbols_in_language(query, "eng") {
         Ok(results) => {
@@ -1060,6 +1085,9 @@ pub fn search(
     let query = build_query(terms);
     if query.is_empty() {
         return Err("Nessun termine generico da cercare online.".to_string());
+    }
+    if !db.ui_flag("show_explicit_symbols") && (terms.iter().any(|word| explicit_metadata(word)) || explicit_metadata(&query)) {
+        return Err("Ricerca esclusa dal filtro dei contenuti espliciti.".into());
     }
     // I provider attivi vengono interrogati tutti: fermarsi al primo che
     // risponde rendeva invisibili Global Symbols e Openverse ogni volta che
@@ -1649,6 +1677,9 @@ mod tests {
         assert!(!allowed_external_result(&db, &results[1]));
         assert!(!allowed_external_result(&db, &results[2]));
         assert!(!explicit_metadata("Essex, backstage strip lighting"));
+        assert!(!explicit_metadata("Seno di pollo, chicken breast"));
+        assert!(explicit_metadata("Seno di pollo, genitale"));
+        assert!(explicit_metadata("Sessualità"));
         db.set_setting("ui.settings", r#"{"global_symbols":true,"show_explicit_symbols":true}"#)
             .unwrap();
         assert!(allowed_external_result(&db, &results[1]));
@@ -1774,6 +1805,25 @@ mod tests {
         assert_eq!(result.license, "CC BY-SA 4.0");
         assert!(result.commercial_ok);
         assert_eq!(result.kind, "fotografia");
+    }
+
+    #[test]
+    fn arasaac_hidden_by_id_synonym_and_flag() {
+        let mut db = Database::open_memory().unwrap();
+        db.migrate().unwrap();
+        let data = serde_json::json!([
+            {"_id":3362,"keywords":[{"keyword":"corpo"}]},
+            {"_id":90001,"keywords":[{"keyword":"corpo"},{"keyword":"genitale"}]},
+            {"_id":90002,"sex":true,"keywords":[{"keyword":"corpo"}]},
+            {"_id":90003,"keywords":[{"keyword":"corpo"}]}
+        ]);
+        let items = parse_arasaac(&data, "corpo").results;
+        assert_eq!(items.len(), 4);
+        assert!(items[..3].iter().all(|r| !allowed_external_result(&db, r)));
+        assert!(allowed_external_result(&db, &items[3]));
+        assert!(search(&db, &["mestruazione".into()], false).is_err());
+        db.set_setting("ui.settings", r#"{"show_explicit_symbols":true}"#).unwrap();
+        assert!(items.iter().all(|r| allowed_external_result(&db, r)));
     }
 
     #[test]

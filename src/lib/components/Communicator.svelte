@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { explicitSymbol, isExplicitContent } from "../content-filter";
   import { api, isTauri } from "../api";
   import { classify } from "../decision/client";
   import { isNeuralMethod } from "../decision/ranking";
@@ -17,6 +18,7 @@
     onClose,
     onApplySpec,
     onSave,
+    showExplicit = false,
     editable = true,
   }: {
     doc: LayoutDocument;
@@ -24,6 +26,7 @@
     onClose: () => void;
     onApplySpec?: (spec: LayoutSpecification) => Promise<void>;
     onSave?: (spec: LayoutSpecification) => Promise<void>;
+    showExplicit?: boolean;
     editable?: boolean;
   } = $props();
 
@@ -53,6 +56,9 @@
   let activeId = $state<string | null>(null);
   let searchQuery = $state("");
   let searchResults = $state<Alternative[]>([]);
+  let resultTerm = $state("");
+  const visibleResults = $derived(!showExplicit && (isExplicitContent(searchQuery, resultTerm))
+    ? [] : searchResults.filter(item => showExplicit || !explicitSymbol(item)));
   let searchBusy = $state(false);
   let applyBusy = $state(false);
   let saveBusy = $state(false);
@@ -399,6 +405,7 @@
     searchBusy = true;
     try {
       const page = await api.searchSymbols(query, 16, 0, null, false);
+      resultTerm = query;
       searchResults = page.items;
     } finally {
       searchBusy = false;
@@ -488,9 +495,9 @@
       {#if editError}
         <p class="warn" role="alert">{editError}</p>
       {/if}
-      {#if searchResults.length > 0}
+      {#if visibleResults.length > 0}
         <div class="edit-results">
-          {#each searchResults as alternative (alternative.symbol_id)}
+          {#each visibleResults as alternative (alternative.symbol_id)}
             <button
               type="button"
               class="edit-result"
@@ -521,9 +528,9 @@
             aria-label={`Seleziona la cella ${element.label || "senza titolo"}`}
             onclick={() => (activeId = element.id)}
           >
-            {#if element.image}
+            {#if element.image && (showExplicit || !explicitSymbol(element))}
               <span class="cell__symbol"><img src={element.image} alt="" /></span>
-            {:else if element.svg}
+            {:else if element.svg && (showExplicit || !explicitSymbol(element))}
               <span class="cell__symbol">{@html element.svg}</span>
             {:else}
               <span class="cell__placeholder">Scegli un simbolo</span>
@@ -584,9 +591,9 @@
           onclick={() => runAction(cell)}
           aria-label={mode === "touch" ? `Pronuncia ${cell.label || copy.communicator.unnamedSymbol}` : copy.communicator.add(cell.label || copy.communicator.unnamedSymbol)}
         >
-          {#if cell.image}
+          {#if cell.image && (showExplicit || !explicitSymbol(cell))}
             <span class="cell__symbol"><img src={cell.image} alt="" /></span>
-          {:else if cell.svg}
+          {:else if cell.svg && (showExplicit || !explicitSymbol(cell))}
             <span class="cell__symbol">{@html cell.svg}</span>
           {/if}
           <span class="cell__label">{cell.label}</span>

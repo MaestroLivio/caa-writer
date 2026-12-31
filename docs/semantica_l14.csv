@@ -1,0 +1,91 @@
+documento,pagina,elemento,frase,prima,dopo,esito,nota
+boards.agenda-tempo,settimana,c24,Nei giorni feriali,7244+2599,7244+2599,Contestuale,Settimana e lavoro distinguono la routine feriale dai giorni di festa.
+boards.alimentazione,cibi,c15,Apri le consistenze,4578+4637,4578+4637,Diretto,Il contrasto morbido e duro anticipa le alternative disponibili.
+boards.alimentazione,frasi,c67,Sono allergico a un alimento,4610+31662,4610+31662,Contestuale,Indica una reazione a un alimento. La voce precisa che si tratta di allergia.
+boards.autonomia,soldi,c41,Rispetto il budget,5419+4630,5419+4630,Contestuale,Calcolo e denaro richiamano il limite di spesa.
+boards.autonomia,spesa,c46,Controllo il budget,5419+4630,5419+4630,Contestuale,Stesso riferimento al budget nella seconda occorrenza.
+boards.autonomia,frasi,c64,Quanto ho speso?,6457+7217,6457+7073,Diretto,Il pagamento con la quantità rappresenta la domanda sulla somma spesa.
+boards.benessere-dolore,dolore-dettagli,c22,Sento bruciore,2367+4654,2367+4654,Da provare,Il fuoco è una metafora della sensazione. Verificare che non suggerisca un incidente.
+boards.benessere-dolore,dolore-dettagli,c23,Sento una fitta,2367+2639,2367+8665,Da provare,Il punto doloroso sulla mano sostituisce l’ago isolato. Distinguere da una ferita.
+boards.benessere-dolore,dolore-dettagli,c24,Sento intorpidimento,3293+5546,3293+5546,Da provare,Il contatto ridotto evoca sensibilità attenuata. Non dedurre una diagnosi.
+boards.benessere-dolore,sintomi,c32,Faccio fatica a respirare,34377+38403,34377+35573,Contestuale,"La fatica accompagna il respiro, senza introdurre nausea."
+boards.benessere-dolore,farmaci,c40,Qual è la dose?,8163+7073,8163+7073,Contestuale,La domanda riguarda la quantità di medicinale. Non indica una dose specifica.
+boards.benessere-dolore,farmaci,c42,Ha avuto effetto?,8163+7217,8163+7217,Da provare,La domanda sul farmaco è generica. La voce distingue l’efficacia dagli effetti.
+boards.bisogni-essenziali,malessere,c31,Faccio fatica a respirare,34377+38403,34377+35573,Contestuale,Stessa sequenza usata nella tavola del dolore per la difficoltà respiratoria.
+boards.comunicazione-libera-avanzata,argomentare,c37,Quindi,6019+5358,12295+27331,Da provare,La causa seguita da un passaggio suggerisce la conseguenza. Verificare la distinzione da poi.
+boards.comunicazione-libera-avanzata,connettivi,c47,Quindi,6019+5358,12295+27331,Da provare,Stesso connettivo nella pagina dei nessi logici. Distinguere da infine.
+boards.comunicazione-sociale-adulta,home,c3,Apri l'assertività,9692+14660,9693+11621,Contestuale,Dire e rispettare suggeriscono di esprimersi nel rispetto reciproco.
+boards.comunicazione-sociale-adulta,opinioni,c32,Dipende,11696+6483,11696+6483,Da provare,Il dubbio e la scelta richiedono un esempio per rendere la condizione.
+boards.comunicazione-sociale-adulta,relazioni,c54,Parlo con un collega,2599+7062,2599+7062,Contestuale,Il lavoro distingue il collega da un compagno di scuola.
+boards.conversazione-quotidiana,saluti,c11,Buonasera,3176+6028,3176+6028,Diretto,Tramonto e saluto identificano il saluto serale.
+boards.emozioni,home,c4,Apri l'intensità,5546+5521,5546+5521,Diretto,Gli estremi della scala presentano la pagina dei gradi di intensità.
+boards.emozioni,home,c5,Apri le situazioni,7116+9819,2317+3082,Contestuale,Casa e scuola sono due situazioni effettivamente offerte nella pagina.
+boards.emozioni,corpo,c19,Il respiro è corto,34377+5546,34377+5546,Da provare,Poco respiro suggerisce respiro corto. Verificare la distinzione dalla pausa.
+boards.emozioni,corpo,c24,La voce trema,2663+34025,2663+34025,Contestuale,La vibrazione del viso rende il tremore della voce nel contesto emotivo.
+boards.emozioni,intensita,c46,Sono abbastanza teso,5546+5521,4693,Diretto,"Il grado intermedio distingue abbastanza da poco e molto, prima identico a Intensità."
+boards.famiglia,parentele,c22,Parlo con mia suocera,10344+31148,8256+31148,Da provare,Matrimonio e madre richiamano una parentela acquisita. Verificare la relazione familiare personale.
+boards.famiglia,parentele,c23,Parlo con mio suocero,10344+2497,8256+2497,Da provare,Matrimonio e padre richiamano una parentela acquisita. Verificare la relazione familiare personale.
+boards.frutta-verdura,mercato,c38,È maturo?,2462+4581,2462+4581,Da provare,Una mela buona non implica maturazione. Usare il frutto reale come confronto.
+boards.frutta-verdura,mercato,c40,È biologico?,3143+4653,4653+3114,Da provare,Frutta e foglia evocano il biologico senza indicare una certificazione.
+boards.frutta-verdura,gusto,c67,È molto maturo,2462+4581,2462+4581,Da provare,L’intensità della maturazione è affidata alla frase. Verificare con esempi.
+boards.frutta-verdura,frasi,c74,È fresco?,37842+7217,37842+7217,Diretto,Il cesto di frutta fresca e la domanda mantengono il valore interrogativo.
+boards.frutta-verdura,frasi,c77,Sono allergico a un frutto,4653+31662,4653+31662,Contestuale,La frutta restringe il referente dell’allergia.
+boards.gioco,turni,c19,Tocca a te,2608+7158,2608+34713,Diretto,Il cambio di turno con il pronome tu elimina il riferimento al mio turno.
+boards.gioco,richieste,c38,Mi presti il gioco?,5441+9813,9813+31953,Da provare,Il passaggio del gioco suggerisce il prestito. Distinguere da uno scambio definitivo.
+boards.gioco,emozioni,c47,Sono frustrato,2374+2606,2374+2606,Da provare,Rabbia e tristezza possono accompagnare la frustrazione. Verificare con la persona.
+boards.lavoro,home,c2,Apri i colleghi,2599+7062,2599+7062,Contestuale,Stessi compagni di lavoro della tavola di comunicazione sociale.
+boards.lavoro,strumenti,c40,Passo il badge,16169+7243,16169+7243,Contestuale,Documento e timbratura descrivono l’uso del badge.
+boards.lavoro,problemi,c56,C'è un guasto,9172+4736,9172+4736,Contestuale,Il meccanismo rotto identifica il guasto sul lavoro.
+boards.musica,strumenti,c14,Uso la voce,2663+27073,2663+27073,Diretto,Bocca e suono richiamano la produzione vocale.
+boards.musica,ascoltare,c22,Scelgo una playlist,24791+7144,24791+7144,Diretto,La lista è qualificata dalla musica.
+boards.musica,generi,c28,Ascolto musica pop,2912+24791,2912+24791,Da provare,Il microfono identifica il canto ma non distingue da solo il genere pop.
+boards.musica,generi,c31,Ascolto rap,2912+9692,2912+9692,Da provare,Microfono e parlato suggeriscono il rap. La parola distingue il genere.
+boards.musica,generi,c32,Ascolto folk,2417+2396,2417+2396,Da provare,Gli strumenti acustici sono esempi e non definiscono il folk.
+boards.musica,generi,c33,Ascolto elettronica,2487+24791,2487+24791,Contestuale,Computer e musica offrono un riferimento alla produzione elettronica.
+boards.musica,suonare,c39,Faccio un accordo,2521+6157,2521+6157,Contestuale,Pianoforte e note distinguono l’accordo musicale da quello sociale.
+boards.piscina,acqua,c11,L'acqua è profonda,9833+5355,5510+38754,Diretto,La misura verticale verso il basso distingue profondità da lunghezza orizzontale.
+boards.ristorante,allergie,c28,Ho un'intolleranza,4610+38403,4610+38403,Da provare,Il malessere dopo il cibo non distingue da solo l’intolleranza dall’allergia.
+boards.ristorante,problemi,c50,Manca il pane,7813+2494,7813+2494,Diretto,L’assenza del pane coincide con la richiesta pronunciata.
+boards.scuola-primaria,materie,c15,Apri lettura e scrittura,2447+2380,2447+2380,Diretto,Le due azioni corrispondono alle attività della pagina.
+boards.scuola-secondaria,verifiche,c27,Ho un'interrogazione,38462+3345,38462+3345,Diretto,Il parlato distingue la prova orale da quella scritta.
+boards.scuola-secondaria,verifiche,c32,Devo recuperare,2387+11752,2387+11752,Contestuale,Riprendere lo studio richiama il recupero scolastico.
+boards.scuola-secondaria,metodo-studio,c36,Riassumo il capitolo,2450+9027,2450+9027,Contestuale,Il libro e la riduzione richiamano un testo più breve.
+boards.scuola-secondaria,metodo-studio,c38,Faccio uno schema,10139+2359,35075,Diretto,La mappa concettuale rappresenta uno schema più direttamente del quaderno.
+boards.sport,home,c3,Apri l'attrezzatura,7010+3260,2269+2544,Diretto,Pallone e racchetta sono entrambi presenti nella pagina dell’attrezzatura.
+boards.sport,allenamento,c33,Mi alleno con costanza,17322+13040,17322+13040,Contestuale,Continuità e allenamento richiamano la costanza.
+boards.studio-universita,home,c5,Apri i servizi,38043+9092,38043+9092,Contestuale,L’ufficio è contestualizzato in ambito universitario.
+boards.studio-universita,studio,c10,Riassumo il capitolo,2450+9027,2450+9027,Contestuale,Stessa rappresentazione del riassunto nella scuola secondaria.
+boards.studio-universita,studio,c14,Provo a concentrarmi,2387+6019,2387+8661,Contestuale,Pensare durante lo studio sostituisce la lampadina dell’idea improvvisa.
+boards.studio-universita,metodo,c22,Rileggo e correggo,11752+2447,2447+6998,Diretto,Leggere e correggere riproducono le due azioni della frase.
+boards.studio-universita,ricerca,c29,Uso il database,2487+22797,2487+22797,Diretto,L’archivio informatico rende il concetto di banca dati.
+boards.studio-universita,ricerca,c31,Devo citare la fonte,2450+6612,2450+6612,Contestuale,Indicare il libro richiama l’indicazione della fonte.
+boards.studio-universita,ricerca,c33,Lavoro alla tesi,38043+2359,38043+2359,Contestuale,Laurea e quaderno distinguono la tesi dal normale studio.
+boards.studio-universita,esami,c36,È la sessione d'esame,3071+38462,3071+38462,Diretto,Calendario ed esame rendono il periodo degli esami.
+boards.studio-universita,esami,c37,Mi iscrivo all'appello,11327+38462,11327+38462,Contestuale,Elenco ed esame richiamano l’iscrizione all’appello.
+boards.supermercato,offerte,c50,Scelgo il biologico,3143+4653,4653+3114,Da provare,Stesso riferimento al biologico adottato al mercato. Verificare rispetto a fresco.
+boards.tecnologia,home,c1,Apri i dispositivi,9165+2487,9165+2487,Diretto,Tablet e computer esemplificano i dispositivi della pagina.
+boards.tecnologia,impostazioni,c22,Faccio l'aggiornamento,2487+4705,2487+4705,Da provare,Nuovo e computer possono indicare anche un acquisto. Distinguere da sostituzione.
+boards.tecnologia,problemi,c37,Si è bloccato,2487+7196,2487+7196,Contestuale,Computer e arresto richiamano il blocco del dispositivo.
+boards.tecnologia,problemi,c41,L'aggiornamento non parte,2487+4705,2487+25315,Da provare,L’avviso sul computer richiama il mancato avvio. Verificare rispetto al blocco del dispositivo.
+boards.tecnologia,internet,c49,Faccio una videochiamata,9167+3345,9167+3345,Diretto,Webcam e conversazione identificano la chiamata video.
+boards.tecnologia,internet,c51,Faccio il download,2487+39072,27397,Diretto,Il documento trasferito sul computer sostituisce l’immagine di travaso.
+boards.tecnologia,privacy,c59,Segnalo lo spam,37433+25315,37433+25315,Contestuale,Messaggio e pericolo richiamano la posta indesiderata.
+boards.tempo-libero,frasi,c68,Preferisco restare,11694+27206,11694+27206,Diretto,Preferenza e permanenza seguono la frase.
+boards.trasporti,biglietti,c19,Ho l'abbonamento,11255+3071,11255+3071,Contestuale,Il biglietto con calendario distingue il titolo a durata estesa.
+boards.trasporti,biglietti,c21,Uso la macchinetta,11255+9172,29208+2970,Contestuale,Il biglietto ferroviario con la stampante identifica l’emissione automatica.
+boards.trasporti,biglietti,c22,Arriva il controllore,39555+11255,39555+11255,Contestuale,Il controllo del titolo di viaggio identifica il ruolo tramite la sua azione.
+boards.trasporti,orari,c48,Ho una coincidenza,2603+8053,2603+27341,Contestuale,Il treno e il passaggio al successivo sostituiscono lo scambio di oggetti.
+boards.trasporti,imprevisti,c55,C'è un guasto,2603+4736,2603+4736,Contestuale,Il mezzo danneggiato indica il guasto nel contesto dei trasporti.
+boards.trasporti,frasi,c66,È in ritardo?,37780+7217,37780+7217,Diretto,Il punto interrogativo mantiene la domanda sul ritardo.
+boards.vestirsi,vestiti,c15,Mi serve la biancheria,2289+2303,2289+2466,Contestuale,Due capi diversi rappresentano la categoria della biancheria.
+boards.viaggi,preparare,c12,Controllo la prenotazione,5898+9895,5898+21383,Contestuale,Agenda e conferma richiamano una prenotazione da controllare senza limitarsi all’albergo.
+boards.viaggi,alloggio,c40,Faccio il check-in,9895+2742,9895+2742,Diretto,L’ingresso in albergo distingue il check-in dall’uscita.
+boards.viaggi,alloggio,c41,Faccio il check-out,9895+2806,9895+2806,Diretto,L’uscita dall’albergo distingue il check-out dall’ingresso.
+boards.viaggi,problemi,c47,C'è un problema con la prenotazione,5898+9895,5898+25315,Contestuale,L’avviso segnala che la prenotazione presenta un problema.
+boards.viaggi,documenti,c58,Ecco la prenotazione,5898+9895,5898+21802,Diretto,Agenda e documento richiamano la prenotazione da mostrare.
+boards.viaggi,frasi,c67,Ho una prenotazione,5898+9895,5898+21383,Contestuale,La conferma in agenda rappresenta una prenotazione già effettuata.
+boards.visite-mediche,visita,c32,Chiedo la diagnosi,2467+29165,2467+7217,Da provare,La domanda al medico evita di confondere sintomi e diagnosi. Verificare l’intento preciso.
+boards.visite-mediche,farmaci,c37,Qual è la dose?,8163+7073,8163+7073,Contestuale,Stessa domanda sulla quantità del farmaco nella tavola del dolore.
+boards.visite-mediche,farmaci,c39,Quali sono gli effetti?,8163+7217,8163+7217,Da provare,Domanda generica sul farmaco. La frase specifica gli effetti senza suggerire sintomi.
+boards.visite-mediche,documenti,c47,Ho il referto,21802+2467,21802+2467,Diretto,Il documento associato al medico richiama il referto.
+lib_emo_dopo_litigio,home,lib_emo_dopo_litigio-p1-6,ricominciare,11752+5431,11752+5431,Diretto,Ripetere e iniziare corrispondono alla ripresa dell’attività.

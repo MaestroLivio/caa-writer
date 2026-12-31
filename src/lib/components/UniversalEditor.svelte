@@ -8,7 +8,7 @@
   import CaaEditor from "../editor/CaaEditor.svelte";
   import ElementTextEditor from "./ElementTextEditor.svelte";
   import { mergeTextElements } from "../universal/text-sync";
-  import { isExplicitContent } from "../content-filter";
+  import { explicitSymbol, explicitToken } from "../content-filter";
   import { buildPhraseGrid } from "../universal/phrase";
   import {
     elementSegments,
@@ -115,9 +115,8 @@
   /// caselle quando l'utente li ha disattivati.
   function caaSegments(text: string, tokens: Parameters<typeof elementSegments>[1]) {
     return elementSegments(text, tokens, {
-      showExplicitSymbols: caa?.showExplicitSymbols ?? true,
-      explicit: (token) =>
-        isExplicitContent(token.surface, token.symbol_label, token.concept_label, token.meaning),
+      showExplicitSymbols: caa?.showExplicitSymbols ?? false,
+      explicit: explicitToken,
     });
   }
 
@@ -528,8 +527,8 @@
       for (const token of tokens.get(paragraph.pid) ?? []) {
         if ((!token.svg && !token.image) || !token.symbol_id || token.is_punct || token.hidden) continue;
         if (
-          !(caa?.showExplicitSymbols ?? true) &&
-          isExplicitContent(token.surface, token.symbol_label, token.concept_label, token.meaning)
+          !(caa?.showExplicitSymbols ?? false) &&
+          explicitToken(token)
         ) continue;
         if (!unique.some((item) => item.symbol_id === token.symbol_id)) unique.push(token);
       }
@@ -2683,9 +2682,9 @@
       }
     }}
   >
-    {#if element.image_asset}
+    {#if element.image_asset && (caa?.showExplicitSymbols || !explicitSymbol(element))}
       <img src={element.image_asset} alt="" />
-    {:else if element.svg}
+    {:else if element.svg && (caa?.showExplicitSymbols || !explicitSymbol(element))}
       {@html element.svg}
     {/if}
   </span>
@@ -2862,7 +2861,7 @@
                                   {/each}
                                 </span>
                               {:else}
-                                {#if cell.image_asset}
+                                {#if cell.image_asset && (caa?.showExplicitSymbols || !explicitSymbol(cell))}
                                   <span
                                     class="uel__cell-symbol"
                                     role={mode === "edit" ? "button" : "img"}
@@ -2884,7 +2883,7 @@
                                       }
                                     }}
                                   ><img src={cell.image_asset} alt="" /></span>
-                                {:else if cell.svg}
+                                {:else if cell.svg && (caa?.showExplicitSymbols || !explicitSymbol(cell))}
                                   <span
                                     class="uel__cell-symbol"
                                     role={mode === "edit" ? "button" : "img"}
@@ -2932,10 +2931,10 @@
                       {@render inlineLabel(element)}
                     {:else if element.kind === "token_slot"}
                       <span class="uel__token" aria-hidden="true"></span>
-                    {:else if element.image_asset}
+                    {:else if element.image_asset && (caa?.showExplicitSymbols || !explicitSymbol(element))}
                       {@render elementSymbol(element)}
                       {@render inlineLabel(element)}
-                    {:else if element.svg}
+                    {:else if element.svg && (caa?.showExplicitSymbols || !explicitSymbol(element))}
                       {@render elementSymbol(element)}
                       {@render inlineLabel(element)}
                     {:else}
@@ -3077,9 +3076,9 @@
                   class="thumb__el"
                   style={`left:${thumbPct(element.x_mm, item.width_mm)}%;top:${thumbPct(element.y_mm, item.height_mm)}%;width:${thumbPct(element.w_mm, item.width_mm)}%;height:${thumbPct(element.h_mm, item.height_mm)}%;opacity:${element.opacity};${element.rotation ? `transform:rotate(${element.rotation}deg);` : ""}`}
                 >
-                  {#if element.image_asset}
+                  {#if element.image_asset && (caa?.showExplicitSymbols || !explicitSymbol(element))}
                     <img src={element.image_asset} alt="" style="width:100%;height:100%;object-fit:contain" />
-                  {:else if element.svg}
+                  {:else if element.svg && (caa?.showExplicitSymbols || !explicitSymbol(element))}
                     {@html element.svg}
                   {:else if element.cells?.length}
                     {#each element.cells as cell (cell.id)}
@@ -3088,9 +3087,9 @@
                           class="thumb__cell"
                           style={`left:${thumbPct(cell.x_mm, element.w_mm)}%;top:${thumbPct(cell.y_mm, element.h_mm)}%;width:${thumbPct(cell.w_mm, element.w_mm)}%;height:${thumbPct(cell.h_mm, element.h_mm)}%;background:${cell.style.background || "transparent"}`}
                         >
-                          {#if cell.image_asset}
+                          {#if cell.image_asset && (caa?.showExplicitSymbols || !explicitSymbol(cell))}
                             <img src={cell.image_asset} alt="" style="width:100%;height:100%;object-fit:contain" />
-                          {:else if cell.svg}{@html cell.svg}{/if}
+                          {:else if cell.svg && (caa?.showExplicitSymbols || !explicitSymbol(cell))}{@html cell.svg}{/if}
                           <span class="thumb__cell-text">{cell.text}</span>
                         </span>
                       {/if}
@@ -3376,7 +3375,7 @@
           {/if}
           {#if selectedCell || !selectedElement.grid}
             {#key JSON.stringify([doc.id, docPage.id, selectedElement.id, selectedCell?.id, selectedElement.locked])}
-              <SymbolReview target={selectedCell ?? selectedElement} locked={selectedElement.locked} onApply={applySymbol} />
+              <SymbolReview showExplicit={caa?.showExplicitSymbols ?? false} target={selectedCell ?? selectedElement} locked={selectedElement.locked} onApply={applySymbol} />
             {/key}
           {/if}
           <h4>Azione</h4>

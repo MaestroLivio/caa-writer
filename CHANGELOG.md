@@ -4,6 +4,12 @@ Tutte le date sono in formato ISO (AAAA-MM-GG). Il progetto segue SemVer:
 `MAJOR` per cambi incompatibili del formato o delle preferenze, `MINOR` per
 funzionalità compatibili, `PATCH` per correzioni compatibili.
 
+## 0.20.1 — 2026-12-31
+
+- Il filtro dei contenuti espliciti ora copre anche il pannello Simboli, le anteprime e le alternative negli editor.
+- La ricerca controlla anche gli identificativi ARASAAC noti e i sinonimi, inclusi i risultati già in memoria.
+- Aggiunti i registri e gli strumenti per riprodurre localmente nell’Editor Universale le modifiche a 802 posizioni e la revisione semantica di 90 di queste.
+
 ## 0.20.0 — 2026-12-29
 
 - Aggiornati tutti i 350 materiali dei nove pacchetti tramite l’Editor Universale.

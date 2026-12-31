@@ -1,17 +1,19 @@
 <script lang="ts">
+  import { explicitSymbol, isExplicitContent } from "../content-filter";
   import { api, isTauri } from "../api";
   import type { Alternative, FreeBoardCell, FreeBoardData } from "../types";
 
   interface Props {
     packId: string | null;
     commercialOnly: boolean;
+    showExplicit?: boolean;
     onToast: (message: string, kind?: "info" | "warn" | "error") => void;
     onExit: () => void;
     initial?: FreeBoardData | null;
     onSave?: (data: FreeBoardData) => Promise<void>;
   }
 
-  let { packId, commercialOnly, onToast, onExit, initial = null, onSave }: Props = $props();
+  let { packId, commercialOnly, showExplicit = false, onToast, onExit, initial = null, onSave }: Props = $props();
 
   type Cell = FreeBoardCell;
 
@@ -21,6 +23,9 @@
   let saving = $state(false);
   let query = $state("");
   let results = $state<Alternative[]>([]);
+  let resultTerm = $state("");
+  const visibleResults = $derived(!showExplicit && (isExplicitContent(query, resultTerm))
+    ? [] : results.filter(item => showExplicit || !explicitSymbol(item)));
   let busy = $state(false);
   let printed = false;
 
@@ -37,6 +42,7 @@
     busy = true;
     try {
       const page = await api.searchSymbols(text, 24, 0, packId, commercialOnly);
+      resultTerm = text;
       results = page.items;
       if (page.items.length === 0) onToast("Nessun pittogramma trovato per questa ricerca.", "warn");
     } catch (error) {
@@ -159,9 +165,9 @@
       />
       <button class="btn btn--solid" type="submit" disabled={busy}>Cerca</button>
     </form>
-    {#if results.length > 0}
+    {#if visibleResults.length > 0}
       <div class="board__results">
-        {#each results as alternative (alternative.symbol_id)}
+        {#each visibleResults as alternative (alternative.symbol_id)}
           <button
             class="pick"
             title={`${alternative.meaning || alternative.label} — ${alternative.pack_name} (${alternative.license})`}
@@ -193,7 +199,9 @@
         {#each cells as cell (cell.id)}
           <div class="cell">
             <div class="cell__media">
-              {#if cell.image}
+              {#if !showExplicit && explicitSymbol({ label: cell.label, symbol_id: cell.symbolId, concept_id: cell.conceptId })}
+                <span class="hint">Immagine filtrata</span>
+              {:else if cell.image}
                 <img src={cell.image} alt="" />
               {:else if cell.svg}
                 {@html cell.svg}

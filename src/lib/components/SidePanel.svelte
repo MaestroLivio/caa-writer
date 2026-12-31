@@ -8,7 +8,7 @@
   import { api, isTauri } from "../api";
   import { classify, decisionUsable } from "../decision/client";
   import { isNeuralMethod } from "../decision/ranking";
-  import { isExplicitContent } from "../content-filter";
+  import { explicitToken, explicitSymbol, explicitOnline, isExplicitContent } from "../content-filter";
   import ModelManager from "./ModelManager.svelte";
   import type { AssociationScope } from "../workspace/layout";
   import type { CollectionInfo, OnlineResult } from "../types";
@@ -241,7 +241,6 @@
   let searchScope = $state<AssociationScope>(associationScope);
   let neuralBusy = $state(false);
   let showAdvanced = $state(false);
-  let lastPanelSelectionKey = "";
   let lastPanelWord = "";
 
   /// Pagina mostrata nell'editor: il pannello ne modifica layout, righe e
@@ -404,7 +403,7 @@
     ).slice(0, current ? 23 : 24);
     // Il simbolo già attribuito resta in testa: è quello che l'utente vede
     // nel testo e deve poter ritrovare (e riapplicare) nel pannello.
-    return current ? [current, ...others] : [];
+    return current ? [current, ...others] : others;
   });
 
   const searchDisplay = $derived.by(() => safeSearchResults);
@@ -424,7 +423,8 @@
         /* offline: l'idratazione riproverà al prossimo tentativo */
       }
     }
-    if (!selected || !target || target.pid !== selected.pid ||
+    if ((!settings.show_explicit_symbols && explicitSymbol(prepared)) || selectionBlocked ||
+      (fromSearch && searchBlocked) || !selected || !target || target.pid !== selected.pid ||
       target.token.unit_key !== selected.token.unit_key ||
       target.token.index !== selected.token.index ||
       target.token.surface !== selected.token.surface) return;
@@ -629,30 +629,35 @@
   );
   let showOtherResults = $state(false);
   const searchWord = $derived(effectiveSearchText.trim().toLocaleLowerCase());
-  const safeAlternatives = $derived(
+  const selectionBlocked = $derived(!settings.show_explicit_symbols && !!selected && explicitToken(selected.token));
+  // Conserva anche la query inviata. Cambiare il testo del campo non rende sicura una risposta precedente.
+  let submittedTerms = $state<string[]>([]);
+  const searchBlocked = $derived(selectionBlocked || (!settings.show_explicit_symbols &&
+    isExplicitContent(searchQuery, ...submittedTerms)));
+  const safeAlternatives = $derived(selectionBlocked ? [] :
     (selected?.token.alternatives ?? []).filter(
       (item) =>
         (settings.global_symbols || item.pack_id !== "globalsymbols") &&
-        (settings.show_explicit_symbols || !isExplicitContent(item.label, item.meaning, item.symbol_id))
+        (settings.show_explicit_symbols || !explicitSymbol(item))
     )
   );
-  const safeSearchResults = $derived(
+  const safeSearchResults = $derived(searchBlocked ? [] :
     searchResults.filter(
       (item) =>
         (settings.global_symbols || item.pack_id !== "globalsymbols") &&
-        (settings.show_explicit_symbols || !isExplicitContent(item.label, item.meaning, item.symbol_id))
+        (settings.show_explicit_symbols || !explicitSymbol(item))
     )
   );
   const safeOnlineResults = $derived(
     onlineResults.filter(
       (item) => (settings.global_symbols || item.provider !== "global-symbols") &&
-        (settings.show_explicit_symbols || (!item.explicit && !isExplicitContent(item.title, item.source)))
+        (settings.show_explicit_symbols || !explicitOnline(item))
     )
   );
-  const visibleManualOnline = $derived(
+  const visibleManualOnline = $derived(searchBlocked ? [] :
     manualOnline.filter(
       (item) => (settings.global_symbols || item.provider !== "global-symbols") &&
-        (settings.show_explicit_symbols || (!item.explicit && !isExplicitContent(item.title, item.source)))
+        (settings.show_explicit_symbols || !explicitOnline(item))
     )
   );
   const hiddenExplicitCount = $derived(
@@ -696,30 +701,30 @@
     neuralItems.filter(
       (item) =>
         settings.show_explicit_symbols ||
-        !isExplicitContent(item.label, item.meaning, item.symbol_id)
+        !explicitSymbol(item)
     )
   );
   const safeEnglishItems = $derived(
     englishItems.filter(
       (item) =>
         settings.global_symbols &&
-        (settings.show_explicit_symbols || !isExplicitContent(item.label, item.meaning, item.symbol_id))
+        (settings.show_explicit_symbols || !explicitSymbol(item))
     )
   );
   const safeRemoteItems = $derived(
     remoteItems.filter(
       (item) =>
         settings.global_symbols &&
-        (settings.show_explicit_symbols || !isExplicitContent(item.label, item.meaning, item.symbol_id))
+        (settings.show_explicit_symbols || !explicitSymbol(item))
     )
   );
-  // Il pittogramma già attribuito alla parola deve comparire sempre nel
+  // Il pittogramma già attribuito, se consentito, resta visibile nel
   // pannello, anche quando la ricerca del repertorio non lo restituisce tra le
   // alternative: prima il simbolo automatico (es. «bene» → pollice in alto)
   // restava visibile nel testo ma assente dal pannello.
   const currentAlternative = $derived.by((): Alternative | null => {
     const token = selected?.token;
-    if (!token?.symbol_id) return null;
+    if (!token?.symbol_id || selectionBlocked) return null;
     return {
       symbol_id: token.symbol_id,
       concept_id: token.concept_id ?? null,
@@ -741,6 +746,7 @@
     };
   });
   const mergedAlternatives = $derived.by(() => {
+    if (selectionBlocked) return [];
     const base = safeAlternatives.filter(
       (item) => item.symbol_id !== currentAlternative?.symbol_id
     );
@@ -789,9 +795,12 @@
     for (const item of mergedAlternatives) add(item);
     for (const item of safeSearchResults) add(item);
     for (const group of affinity?.groups ?? []) {
-      for (const candidate of group.candidates) add(candidate.symbol);
+      for (const candidate of group.candidates) {
+        if (settings.show_explicit_symbols || (!selectionBlocked && !isExplicitContent(affinity?.word) &&
+          !explicitSymbol(candidate.symbol))) add(candidate.symbol);
+      }
     }
-    if (selected?.token) add(selected.token);
+    if (selected?.token && !selectionBlocked) add(selected.token);
     if (ids.size === 0) return;
     const batch = [...ids].slice(0, 32);
     batch.forEach((id) => hydrationRequested.add(id));
@@ -1124,7 +1133,8 @@
       const lemma = selected.token.lemma ?? selected.token.surface;
       const alternative = await api.saveOnlinePictogram(result, lemma, "Online");
       if (!selected || target !== `${selected.pid}:${selected.token.unit_key ?? selected.token.index}:${selected.token.surface}`) return;
-      if (selected.token.symbol_id !== originalSymbol || selected.token.locked !== originalLock) return;
+      if (selected.token.symbol_id !== originalSymbol || selected.token.locked !== originalLock ||
+          searchBlocked || (!settings.show_explicit_symbols && (explicitOnline(result) || explicitSymbol(alternative)))) return;
       onApplyAlternative(alternative);
       await onRefreshCollections();
       onToast("Pittogramma salvato nella collezione Online e applicato.", "info");
@@ -1188,8 +1198,9 @@
   let selectionReady = false;
   let lastSelectionKey = "";
   $effect(() => {
-    const key = selected ? `${selected.pid}:${selected.token.index}` : "";
+    const key = selected ? `${selected.pid}:${selected.token.index}:${selected.token.surface}` : "";
     if (selectionReady && key && key !== lastSelectionKey) {
+      clearSearch();
       tab = "simbolo";
       // La ricerca delle alternative parte sempre quando cambia l'unità:
       // l'utente non deve premere «Cerca» per vedere i candidati.
@@ -1254,7 +1265,7 @@
   // selezionata: è così che una parola senza pittogramma riceve comunque dei
   // candidati, senza che l'utente debba cercarli a mano.
   $effect(() => {
-    const word = tab === "simbolo" && selected ? selected.token.surface : "";
+    const word = tab === "simbolo" && selected && !selectionBlocked ? selected.token.surface : "";
     // Cambiare repertorio o filtro commerciale deve ricalcolare i gruppi.
     void settings.pack_id;
     void settings.commercial_only;
@@ -1270,16 +1281,8 @@
       englishError = "";
       neuralItems = [];
       remoteItems = [];
-      searchActive = false;
-      searchQuery = "";
-      searchResults = [];
-      return;
-    }
-    const selectionKey = selected ? `${selected.pid}:${selected.token.index}` : "";
-    if (selectionKey !== lastPanelSelectionKey) {
-      lastPanelSelectionKey = selectionKey;
-      // La ricerca manuale non deve restare appiccicata alla parola nuova.
       clearSearch();
+      return;
     }
     const currentWord = word.trim();
     if (currentWord !== lastPanelWord) {
@@ -1381,6 +1384,14 @@
   async function runSearch(silent = false) {
     const request = ++searchSeq;
     const raw = searchQuery.trim();
+    submittedTerms = [raw];
+    searchResults = [];
+    manualOnline = [];
+    searchBusy = false;
+    if (selectionBlocked || (!settings.show_explicit_symbols && isExplicitContent(raw))) {
+      searchActive = true;
+      return;
+    }
     if (!raw && !collectionFilter) {
       searchResults = [];
       affinity = null;
@@ -1393,7 +1404,6 @@
       return;
     }
     searchBusy = true;
-    manualOnline = [];
     const query = await queryForSearch();
     if (request !== searchSeq) return;
     if (query === null) {
@@ -1402,6 +1412,7 @@
       return;
     }
     try {
+      submittedTerms = [raw, query];
       const { local, remote } = await searchPanelPictograms(query, settings, collectionFilter, (items) => {
         if (request !== searchSeq) return;
         searchResults = items;
@@ -1432,6 +1443,7 @@
     // Invalida anche una ricerca ancora in volo: senza questo, la risposta
     // precedente riapriva la modalità risultati su una parola nuova.
     searchSeq += 1;
+    submittedTerms = [];
     manualOnline = [];
     searchActive = false;
     searchQuery = "";
@@ -1566,7 +1578,7 @@
             {#if group.approximate}<span class="badge badge--warn">approssimato</span>{/if}
           </h5>
           <div class="symbol-grid">
-            {#each group.candidates.filter((candidate) => settings.show_explicit_symbols || !isExplicitContent(candidate.symbol.label, candidate.symbol.meaning)) as candidate (candidate.symbol.symbol_id)}
+            {#each group.candidates.filter((candidate) => settings.show_explicit_symbols || (!selectionBlocked && !isExplicitContent(affinity?.word) && !explicitSymbol(candidate.symbol))) as candidate (candidate.symbol.symbol_id)}
               <button
                 class="symbol-tile"
                 title={`${candidate.symbol.meaning || candidate.symbol.label} — ${candidate.reason}`}
@@ -1832,7 +1844,9 @@
               </div>
             {/if}
 
-            {#if searchActive}
+            {#if selectionBlocked || (searchActive && searchBlocked)}
+              <p class="symbol-empty" role="status">Pittogrammi nascosti dal filtro dei contenuti espliciti.</p>
+            {:else if searchActive}
               <div class="symbol-results-head">
                 <span>Risultati per «{searchQuery}»</span>
               </div>
@@ -2362,7 +2376,7 @@
 
             {#if universalSelection.cell || !element.grid}
               {#key JSON.stringify([universalDoc.id, universalPageIndex, element.id, universalSelection.cell?.id, element.locked])}
-                <SymbolReview target={universalSelection.cell ?? element} locked={element.locked} onApply={onUniversalApplySymbol} />
+                <SymbolReview showExplicit={settings.show_explicit_symbols} target={universalSelection.cell ?? element} locked={element.locked} onApply={onUniversalApplySymbol} />
               {/key}
             {:else}
               <h4>Pittogramma</h4>
@@ -3135,7 +3149,9 @@
             >
               {#each plan.items as item (item.label)}
                 <div class="studio-cell" title={item.concept_id ?? "nessun concetto"}>
-                  {#if item.image}
+                  {#if !settings.show_explicit_symbols && explicitSymbol(item)}
+                    <span class="hint">Immagine filtrata</span>
+                  {:else if item.image}
                     <img src={item.image} alt="" />
                   {:else if item.svg}
                     {@html item.svg}

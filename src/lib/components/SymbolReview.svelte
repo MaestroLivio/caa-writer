@@ -1,11 +1,13 @@
 <script lang="ts">
+  import { explicitSymbol, explicitOnline, isExplicitContent } from "../content-filter";
   import { onDestroy } from "svelte";
   import { api, isTauri } from "../api";
   import { preparePanelPictogram } from "../pictogram-search";
   import type { Alternative, OnlineResult, UniversalElement, UniversalGridCell } from "../types";
 
-  let { target, locked, onApply }: {
+  let { target, locked, onApply, showExplicit }: {
     target: UniversalElement | UniversalGridCell;
+    showExplicit: boolean;
     locked: boolean;
     onApply: (item: Alternative) => void;
   } = $props();
@@ -14,6 +16,12 @@
   let query = $state("");
   let results = $state.raw<Choice[]>([]);
   let candidate = $state.raw<Choice | null>(null);
+  const blocked = $derived(!showExplicit && (isExplicitContent(query) ||
+    explicitSymbol(target)));
+  function visible(item: Choice) {
+    return showExplicit || (!blocked && !("symbol_id" in item ? explicitSymbol(item) : explicitOnline(item)));
+  }
+  const visibleResults = $derived(results.filter(visible));
   let busy = $state(false);
   let note = $state("");
   let revision = 0;
@@ -33,7 +41,7 @@
 
   async function search(online: boolean) {
     const term = query.trim();
-    if (!term || busy || locked) return;
+    if (!term || busy || locked || blocked) return;
     reset();
     if (!isTauri()) {
       note = "La ricerca richiede l’app desktop.";
@@ -50,7 +58,7 @@
       } else {
         const response = await api.searchOnlinePictograms([term], false);
         if (request !== revision) return;
-        const items = await Promise.all(response.results.slice(0, 12).map(async item => {
+        const items = await Promise.all(response.results.filter(visible).slice(0, 12).map(async item => {
           const thumb = await api.onlineThumbnail(item.thumbnail_url ?? item.image_url).catch(() => undefined);
           return { ...item, thumb };
         }));
@@ -67,7 +75,7 @@
 
   async function prepare() {
     const item = candidate;
-    if (!item || locked || busy) return;
+    if (!item || locked || busy || !visible(item)) return;
     const request = revision;
     busy = true;
     note = "";
@@ -111,7 +119,10 @@
       <button class="btn" disabled={!query.trim() || busy} onclick={() => search(true)}>Cerca online</button>
     </div>
     <div role="status" class="hint">{busy ? "Caricamento…" : note}</div>
-    {#if candidate}
+    {#if blocked || (results.length && !visibleResults.length)}
+      <p class="hint">Pittogrammi nascosti dal filtro dei contenuti espliciti.</p>
+    {/if}
+    {#if candidate && visible(candidate)}
       {@const item = candidate}
       {@const local = "symbol_id" in item}
       {@const preview = local ? media(item.image, item.svg) : item.thumb}
@@ -145,9 +156,9 @@
         {/if}
       </div>
     {/if}
-    {#if results.length}
+    {#if visibleResults.length}
       <div class="elem-symbol-grid">
-        {#each results as item}
+        {#each visibleResults as item}
           {@const local = "symbol_id" in item}
           {@const preview = local ? media(item.image, item.svg) : item.thumb}
           <button class="elem-symbol" aria-pressed={candidate === item} disabled={busy} onclick={() => { candidate = item; }}>

@@ -8,6 +8,7 @@
   // dopo il salvataggio e la riapertura.
   import { onMount, tick } from "svelte";
   import type { ComponentProps } from "svelte";
+  import { explicitSymbol, isExplicitContent, explicitToken } from "../content-filter";
   import { api, isTauri } from "../api";
   import CaaEditor from "../editor/CaaEditor.svelte";
   import { compactTokens } from "../universal/element-caa";
@@ -32,6 +33,9 @@
   let selected = $state<{ pid: string; token: CaaToken } | null>(null);
   let searchQuery = $state("");
   let searchResults = $state<Alternative[]>([]);
+  let resultTerm = $state("");
+  const visibleResults = $derived(!caa?.showExplicitSymbols && (isExplicitContent(searchQuery, resultTerm) || (!!selected && explicitToken(selected.token)))
+    ? [] : searchResults.filter(item => caa?.showExplicitSymbols || !explicitSymbol(item)));
   let searchBusy = $state(false);
   let searchError = $state("");
 
@@ -48,6 +52,7 @@
 
   function pick(pid: string, token: CaaToken) {
     selected = { pid, token };
+    resultTerm = token.surface;
     searchQuery = token.surface;
     searchResults = token.alternatives ?? [];
     searchError = "";
@@ -60,6 +65,7 @@
   async function search() {
     const query = searchQuery.trim();
     if (!query) {
+      resultTerm = "";
       searchResults = selected?.token.alternatives ?? [];
       return;
     }
@@ -77,6 +83,7 @@
         caa?.packId ?? null,
         caa?.commercialOnly ?? false
       );
+      resultTerm = query;
       searchResults = page.items;
     } catch (error) {
       searchError = error instanceof Error ? error.message : String(error);
@@ -225,7 +232,7 @@
         </form>
         {#if searchError}<p class="ete__error" role="alert">{searchError}</p>{/if}
         <ul class="ete__results">
-          {#each searchResults as alternative (alternative.symbol_id)}
+          {#each visibleResults as alternative (alternative.symbol_id)}
             <li>
               <button class="ete__result" onclick={() => applyAlternative(alternative)}>
                 <span class="ete__thumb">

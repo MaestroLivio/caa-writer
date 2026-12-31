@@ -1,0 +1,803 @@
+documento,pagina,elemento,testo,arasaac,etichette
+boards.agenda-tempo,home,c4,promemoria,11358,ricordare
+boards.agenda-tempo,giorni,c16,indietro,38250,pulsante indietro
+boards.agenda-tempo,giorni,c17,home,38222,tasto home
+boards.agenda-tempo,settimana,c24,feriale,7244+2599,settimana + lavorare
+boards.agenda-tempo,settimana,c25,indietro,38250,pulsante indietro
+boards.agenda-tempo,settimana,c26,home,38222,tasto home
+boards.agenda-tempo,momenti,c29,sera,3176,tramontare
+boards.agenda-tempo,momenti,c34,indietro,38250,pulsante indietro
+boards.agenda-tempo,momenti,c35,home,38222,tasto home
+boards.agenda-tempo,pianificare,c40,confermare,21383,approvare
+boards.agenda-tempo,pianificare,c43,indietro,38250,pulsante indietro
+boards.agenda-tempo,pianificare,c44,home,38222,tasto home
+boards.agenda-tempo,promemoria,c48,avviso,2592,campanello
+boards.agenda-tempo,promemoria,c52,indietro,38250,pulsante indietro
+boards.agenda-tempo,promemoria,c53,home,38222,tasto home
+boards.agenda-tempo,scadenze,c60,rimandare,32749,più tardi
+boards.agenda-tempo,scadenze,c61,indietro,38250,pulsante indietro
+boards.agenda-tempo,scadenze,c62,home,38222,tasto home
+boards.agenda-tempo,frasi,c64,quando?,32874,quando è
+boards.agenda-tempo,frasi,c67,sono in ritardo,37780,in ritardo
+boards.agenda-tempo,frasi,c71,indietro,38250,pulsante indietro
+boards.agenda-tempo,frasi,c72,home,38222,tasto home
+boards.alimentazione,cibi,c15,consistenze,4578+4637,morbido + duro
+boards.alimentazione,cibi,c16,indietro,38250,pulsante indietro
+boards.alimentazione,cibi,c17,home,38222,tasto home
+boards.alimentazione,consistenze,c25,indietro,38250,pulsante indietro
+boards.alimentazione,consistenze,c26,home,38222,tasto home
+boards.alimentazione,bevande,c31,tè,2429,infuso
+boards.alimentazione,bevande,c34,indietro,38250,pulsante indietro
+boards.alimentazione,bevande,c35,home,38222,tasto home
+boards.alimentazione,pasti,c42,basta,7196,fermare
+boards.alimentazione,pasti,c43,indietro,38250,pulsante indietro
+boards.alimentazione,pasti,c44,home,38222,tasto home
+boards.alimentazione,gusti,c48,saporito,2418,gustare
+boards.alimentazione,gusti,c52,indietro,38250,pulsante indietro
+boards.alimentazione,gusti,c53,home,38222,tasto home
+boards.alimentazione,cucina,c56,scaldare,8520,riscaldare
+boards.alimentazione,cucina,c61,indietro,38250,pulsante indietro
+boards.alimentazione,cucina,c62,home,38222,tasto home
+boards.alimentazione,frasi,c67,sono allergico,4610+31662,cibo + allergia
+boards.alimentazione,frasi,c70,buon appetito,11627,buon appetito!
+boards.alimentazione,frasi,c71,indietro,38250,pulsante indietro
+boards.alimentazione,frasi,c72,home,38222,tasto home
+boards.amicizie,persone,c12,conoscente,5374,alcuni
+boards.amicizie,persone,c16,indietro,38250,pulsante indietro
+boards.amicizie,persone,c17,home,38222,tasto home
+boards.amicizie,attivita,c23,passeggiata,8649,passeggiare
+boards.amicizie,attivita,c25,indietro,38250,pulsante indietro
+boards.amicizie,attivita,c26,home,38222,tasto home
+boards.amicizie,conversazione,c32,interessi,37709,interessare
+boards.amicizie,conversazione,c34,indietro,38250,pulsante indietro
+boards.amicizie,conversazione,c35,home,38222,tasto home
+boards.amicizie,conflitti,c36,litigio,4634,litigare
+boards.amicizie,conflitti,c38,gelosia,30630,infedele
+boards.amicizie,conflitti,c39,offesa,20091,aggressione
+boards.amicizie,conflitti,c43,indietro,38250,pulsante indietro
+boards.amicizie,conflitti,c44,home,38222,tasto home
+boards.amicizie,riparare,c48,parliamone,23402,dialogo
+boards.amicizie,riparare,c50,riprovare,11752,ripetere
+boards.amicizie,riparare,c52,indietro,38250,pulsante indietro
+boards.amicizie,riparare,c53,home,38222,tasto home
+boards.amicizie,rispetto,c56,confini,32765,limite
+boards.amicizie,rispetto,c60,gentilezza,37231,bontà
+boards.amicizie,rispetto,c61,indietro,38250,pulsante indietro
+boards.amicizie,rispetto,c62,home,38222,tasto home
+boards.amicizie,frasi,c70,a presto,6028,ciao
+boards.amicizie,frasi,c71,indietro,38250,pulsante indietro
+boards.amicizie,frasi,c72,home,38222,tasto home
+boards.autonomia,home,c3,spostamenti,10351,mezzi di trasporto
+boards.autonomia,cura-persona,c13,sonno,8513,sbadigliare
+boards.autonomia,cura-persona,c16,indietro,38250,pulsante indietro
+boards.autonomia,cura-persona,c17,home,38222,tasto home
+boards.autonomia,casa,c21,bollette,5995,fattura
+boards.autonomia,casa,c23,riparazione,6910,aggiustare
+boards.autonomia,casa,c25,indietro,38250,pulsante indietro
+boards.autonomia,casa,c26,home,38222,tasto home
+boards.autonomia,spostamenti,c34,indietro,38250,pulsante indietro
+boards.autonomia,spostamenti,c35,home,38222,tasto home
+boards.autonomia,soldi,c36,contanti,4630,denaro
+boards.autonomia,soldi,c41,budget,5419+4630,calcolatrice + denaro
+boards.autonomia,soldi,c43,indietro,38250,pulsante indietro
+boards.autonomia,soldi,c44,home,38222,tasto home
+boards.autonomia,spesa,c46,budget,5419+4630,calcolatrice + denaro
+boards.autonomia,spesa,c52,indietro,38250,pulsante indietro
+boards.autonomia,spesa,c53,home,38222,tasto home
+boards.autonomia,documenti,c56,codice fiscale,34717,tessera sanitaria
+boards.autonomia,documenti,c57,firma,12317,firmare
+boards.autonomia,documenti,c61,indietro,38250,pulsante indietro
+boards.autonomia,documenti,c62,home,38222,tasto home
+boards.autonomia,frasi,c64,quanto ho speso?,6457+7217,comprare + domanda
+boards.autonomia,frasi,c71,indietro,38250,pulsante indietro
+boards.autonomia,frasi,c72,home,38222,tasto home
+boards.benessere-dolore,home,c8,sto meglio,13630,sto bene
+boards.benessere-dolore,dolore,c13,braccia,28773,male alle braccia
+boards.benessere-dolore,dolore,c15,dettagli,6920,ingrandire
+boards.benessere-dolore,dolore,c16,indietro,38250,pulsante indietro
+boards.benessere-dolore,dolore,c17,home,38222,tasto home
+boards.benessere-dolore,dolore-dettagli,c19,lieve,5546,poco
+boards.benessere-dolore,dolore-dettagli,c20,continuo,17322,sempre
+boards.benessere-dolore,dolore-dettagli,c21,intermittente,27387,a volte
+boards.benessere-dolore,dolore-dettagli,c22,bruciore,2367+4654,dolore + fuoco
+boards.benessere-dolore,dolore-dettagli,c23,fitta,2367+2639,dolore + ago
+boards.benessere-dolore,dolore-dettagli,c24,intorpidimento,3293+5546,toccare + poco
+boards.benessere-dolore,dolore-dettagli,c25,indietro,38250,pulsante indietro
+boards.benessere-dolore,dolore-dettagli,c26,home,38222,tasto home
+boards.benessere-dolore,sintomi,c29,vertigini,30924,girare la testa
+boards.benessere-dolore,sintomi,c32,respiro,34377+38403,respirare + malessere
+boards.benessere-dolore,sintomi,c33,brividi,31886,freddoloso
+boards.benessere-dolore,sintomi,c34,indietro,38250,pulsante indietro
+boards.benessere-dolore,sintomi,c35,home,38222,tasto home
+boards.benessere-dolore,farmaci,c40,dose,8163+7073,medicina + quanti ce ne sono?
+boards.benessere-dolore,farmaci,c42,effetto,8163+7217,medicina + domanda
+boards.benessere-dolore,farmaci,c43,indietro,38250,pulsante indietro
+boards.benessere-dolore,farmaci,c44,home,38222,tasto home
+boards.benessere-dolore,riposo,c52,indietro,38250,pulsante indietro
+boards.benessere-dolore,riposo,c53,home,38222,tasto home
+boards.benessere-dolore,medico,c61,indietro,38250,pulsante indietro
+boards.benessere-dolore,medico,c62,home,38222,tasto home
+boards.benessere-dolore,frasi,c68,sto meglio,13630,sto bene
+boards.benessere-dolore,frasi,c71,indietro,38250,pulsante indietro
+boards.benessere-dolore,frasi,c72,home,38222,tasto home
+boards.bisogni-essenziali,home,c4,conforto,4550,abbraccio
+boards.bisogni-essenziali,corpo,c11,sonno,8513,sbadigliare
+boards.bisogni-essenziali,corpo,c16,indietro,38250,pulsante indietro
+boards.bisogni-essenziali,corpo,c17,home,38222,tasto home
+boards.bisogni-essenziali,corpo-dettagli,c22,braccia,28773,male alle braccia
+boards.bisogni-essenziali,corpo-dettagli,c25,indietro,38250,pulsante indietro
+boards.bisogni-essenziali,corpo-dettagli,c26,home,38222,tasto home
+boards.bisogni-essenziali,malessere,c28,vertigini,30924,girare la testa
+boards.bisogni-essenziali,malessere,c31,respiro,34377+38403,respirare + malessere
+boards.bisogni-essenziali,malessere,c33,indietro,38250,pulsante indietro
+boards.bisogni-essenziali,malessere,c34,home,38222,tasto home
+boards.bisogni-essenziali,aiuto,c42,indietro,38250,pulsante indietro
+boards.bisogni-essenziali,aiuto,c43,home,38222,tasto home
+boards.bisogni-essenziali,conforto,c48,compagnia,6880,in compagnia
+boards.bisogni-essenziali,conforto,c50,indietro,38250,pulsante indietro
+boards.bisogni-essenziali,conforto,c51,home,38222,tasto home
+boards.bisogni-essenziali,oggetti,c58,indietro,38250,pulsante indietro
+boards.bisogni-essenziali,oggetti,c59,home,38222,tasto home
+boards.bisogni-essenziali,frasi,c68,indietro,38250,pulsante indietro
+boards.bisogni-essenziali,frasi,c69,home,38222,tasto home
+boards.casa,home,c3,faccende,3323,pulire
+boards.casa,home,c5,ospiti,4772,visitare
+boards.casa,stanze,c11,camera,5988,camera da letto
+boards.casa,stanze,c12,salotto,39108,soggiorno
+boards.casa,stanze,c16,indietro,38250,pulsante indietro
+boards.casa,stanze,c17,home,38222,tasto home
+boards.casa,oggetti,c25,indietro,38250,pulsante indietro
+boards.casa,oggetti,c26,home,38222,tasto home
+boards.casa,faccende,c33,manutenzione,6910,aggiustare
+boards.casa,faccende,c34,indietro,38250,pulsante indietro
+boards.casa,faccende,c35,home,38222,tasto home
+boards.casa,manutenzione,c40,tubo,2929,tubo di gomma
+boards.casa,manutenzione,c42,tecnico,3321,idraulico
+boards.casa,manutenzione,c43,indietro,38250,pulsante indietro
+boards.casa,manutenzione,c44,home,38222,tasto home
+boards.casa,sicurezza,c52,indietro,38250,pulsante indietro
+boards.casa,sicurezza,c53,home,38222,tasto home
+boards.casa,ospiti,c61,indietro,38250,pulsante indietro
+boards.casa,ospiti,c62,home,38222,tasto home
+boards.casa,frasi,c71,indietro,38250,pulsante indietro
+boards.casa,frasi,c72,home,38222,tasto home
+boards.comunicazione-libera-avanzata,home,c1,nuclei,7024,dizionario
+boards.comunicazione-libera-avanzata,home,c3,descrivere,11713,descrizione
+boards.comunicazione-libera-avanzata,home,c4,argomentare,23402,dialogo
+boards.comunicazione-libera-avanzata,home,c5,strategie,6019,avere una idea
+boards.comunicazione-libera-avanzata,nuclei,c16,indietro,38250,pulsante indietro
+boards.comunicazione-libera-avanzata,nuclei,c17,home,38222,tasto home
+boards.comunicazione-libera-avanzata,verbi,c25,indietro,38250,pulsante indietro
+boards.comunicazione-libera-avanzata,verbi,c26,home,38222,tasto home
+boards.comunicazione-libera-avanzata,descrivere,c34,indietro,38250,pulsante indietro
+boards.comunicazione-libera-avanzata,descrivere,c35,home,38222,tasto home
+boards.comunicazione-libera-avanzata,argomentare,c37,quindi,6019+5358,avere una idea + finire
+boards.comunicazione-libera-avanzata,argomentare,c41,inoltre,38218,pulsante aggiungi
+boards.comunicazione-libera-avanzata,argomentare,c42,connettivi,8243,unire
+boards.comunicazione-libera-avanzata,argomentare,c43,indietro,38250,pulsante indietro
+boards.comunicazione-libera-avanzata,argomentare,c44,home,38222,tasto home
+boards.comunicazione-libera-avanzata,connettivi,c47,quindi,6019+5358,avere una idea + finire
+boards.comunicazione-libera-avanzata,connettivi,c50,invece,4628,disuguale
+boards.comunicazione-libera-avanzata,connettivi,c51,infine,4765,ultimo
+boards.comunicazione-libera-avanzata,connettivi,c52,indietro,38250,pulsante indietro
+boards.comunicazione-libera-avanzata,connettivi,c53,home,38222,tasto home
+boards.comunicazione-libera-avanzata,strategie,c55,ripeti,11752,ripetere
+boards.comunicazione-libera-avanzata,strategie,c58,esempio,11308,mostrare
+boards.comunicazione-libera-avanzata,strategie,c59,pausa,38213,tasto pausa
+boards.comunicazione-libera-avanzata,strategie,c61,indietro,38250,pulsante indietro
+boards.comunicazione-libera-avanzata,strategie,c62,home,38222,tasto home
+boards.comunicazione-libera-avanzata,frasi,c68,in conclusione,5358,finire
+boards.comunicazione-libera-avanzata,frasi,c71,indietro,38250,pulsante indietro
+boards.comunicazione-libera-avanzata,frasi,c72,home,38222,tasto home
+boards.comunicazione-sociale-adulta,home,c2,opinioni,8661,pensare
+boards.comunicazione-sociale-adulta,home,c3,assertività,9692+14660,dire + onore
+boards.comunicazione-sociale-adulta,home,c4,servizi,9092,ufficio
+boards.comunicazione-sociale-adulta,conversazione,c9,argomento,23402,dialogo
+boards.comunicazione-sociale-adulta,conversazione,c11,intervenire,9034,sapere
+boards.comunicazione-sociale-adulta,conversazione,c13,chiarire,8579,spiegare
+boards.comunicazione-sociale-adulta,conversazione,c14,congedarsi,6028,ciao
+boards.comunicazione-sociale-adulta,conversazione,c16,indietro,38250,pulsante indietro
+boards.comunicazione-sociale-adulta,conversazione,c17,home,38222,tasto home
+boards.comunicazione-sociale-adulta,riunioni,c21,obiezione,16000,opporsi
+boards.comunicazione-sociale-adulta,riunioni,c22,accordo,37609,ce l'hai fatta!
+boards.comunicazione-sociale-adulta,riunioni,c23,verbale,21802,documento
+boards.comunicazione-sociale-adulta,riunioni,c24,conclusione,5358,finire
+boards.comunicazione-sociale-adulta,riunioni,c25,indietro,38250,pulsante indietro
+boards.comunicazione-sociale-adulta,riunioni,c26,home,38222,tasto home
+boards.comunicazione-sociale-adulta,opinioni,c27,penso che,8661,pensare
+boards.comunicazione-sociale-adulta,opinioni,c29,sono d'accordo,37609,ce l'hai fatta!
+boards.comunicazione-sociale-adulta,opinioni,c30,non sono d'accordo,16000,opporsi
+boards.comunicazione-sociale-adulta,opinioni,c31,forse,11696,dubbio
+boards.comunicazione-sociale-adulta,opinioni,c32,dipende,11696+6483,dubbio + scegliere
+boards.comunicazione-sociale-adulta,opinioni,c34,indietro,38250,pulsante indietro
+boards.comunicazione-sociale-adulta,opinioni,c35,home,38222,tasto home
+boards.comunicazione-sociale-adulta,assertivita,c39,chiedo,5441,desiderare
+boards.comunicazione-sociale-adulta,assertivita,c41,confine,32765,limite
+boards.comunicazione-sociale-adulta,assertivita,c42,compromesso,37781,arbitrare
+boards.comunicazione-sociale-adulta,assertivita,c43,indietro,38250,pulsante indietro
+boards.comunicazione-sociale-adulta,assertivita,c44,home,38222,tasto home
+boards.comunicazione-sociale-adulta,servizi,c52,indietro,38250,pulsante indietro
+boards.comunicazione-sociale-adulta,servizi,c53,home,38222,tasto home
+boards.comunicazione-sociale-adulta,relazioni,c54,collega,2599+7062,lavorare + compagni
+boards.comunicazione-sociale-adulta,relazioni,c61,indietro,38250,pulsante indietro
+boards.comunicazione-sociale-adulta,relazioni,c62,home,38222,tasto home
+boards.comunicazione-sociale-adulta,frasi,c64,non sono d'accordo,16000,opporsi
+boards.comunicazione-sociale-adulta,frasi,c71,indietro,38250,pulsante indietro
+boards.comunicazione-sociale-adulta,frasi,c72,home,38222,tasto home
+boards.conversazione-quotidiana,home,c3,risposte,9030,rispondere
+boards.conversazione-quotidiana,home,c4,small talk,3345,parlare
+boards.conversazione-quotidiana,saluti,c10,buongiorno,6944,buon giorno
+boards.conversazione-quotidiana,saluti,c11,buonasera,3176+6028,tramontare + ciao
+boards.conversazione-quotidiana,saluti,c13,a presto,6028,ciao
+boards.conversazione-quotidiana,saluti,c16,indietro,38250,pulsante indietro
+boards.conversazione-quotidiana,saluti,c17,home,38222,tasto home
+boards.conversazione-quotidiana,domande,c24,quanto,7073,quanti ce ne sono?
+boards.conversazione-quotidiana,domande,c25,indietro,38250,pulsante indietro
+boards.conversazione-quotidiana,domande,c26,home,38222,tasto home
+boards.conversazione-quotidiana,risposte,c29,forse,11696,dubbio
+boards.conversazione-quotidiana,risposte,c34,indietro,38250,pulsante indietro
+boards.conversazione-quotidiana,risposte,c35,home,38222,tasto home
+boards.conversazione-quotidiana,non-capisco,c37,ripeti,11752,ripetere
+boards.conversazione-quotidiana,non-capisco,c43,indietro,38250,pulsante indietro
+boards.conversazione-quotidiana,non-capisco,c44,home,38222,tasto home
+boards.conversazione-quotidiana,small-talk,c51,novità,7784,notizia
+boards.conversazione-quotidiana,small-talk,c52,indietro,38250,pulsante indietro
+boards.conversazione-quotidiana,small-talk,c53,home,38222,tasto home
+boards.conversazione-quotidiana,cortesia,c58,buon appetito,11627,buon appetito!
+boards.conversazione-quotidiana,cortesia,c59,salve,6028,ciao
+boards.conversazione-quotidiana,cortesia,c61,indietro,38250,pulsante indietro
+boards.conversazione-quotidiana,cortesia,c62,home,38222,tasto home
+boards.conversazione-quotidiana,frasi,c68,interessante,37709,interessare
+boards.conversazione-quotidiana,frasi,c70,a presto,6028,ciao
+boards.conversazione-quotidiana,frasi,c71,indietro,38250,pulsante indietro
+boards.conversazione-quotidiana,frasi,c72,home,38222,tasto home
+boards.emozioni,home,c3,regolazione,32780,tranqullizzarsi
+boards.emozioni,home,c4,intensità,5546+5521,poco + molto
+boards.emozioni,home,c5,situazioni,7116+9819,gente + posizione
+boards.emozioni,emozioni,c16,indietro,38250,pulsante indietro
+boards.emozioni,emozioni,c17,home,38222,tasto home
+boards.emozioni,corpo,c19,respiro,34377+5546,respirare + poco
+boards.emozioni,corpo,c21,tensione,30391,nervi
+boards.emozioni,corpo,c24,voce,2663+34025,bocca + vibrare
+boards.emozioni,corpo,c25,indietro,38250,pulsante indietro
+boards.emozioni,corpo,c26,home,38222,tasto home
+boards.emozioni,regolazione,c28,pausa,38213,tasto pausa
+boards.emozioni,regolazione,c34,indietro,38250,pulsante indietro
+boards.emozioni,regolazione,c35,home,38222,tasto home
+boards.emozioni,bisogni-emotivi,c39,compagnia,6880,in compagnia
+boards.emozioni,bisogni-emotivi,c41,rassicurazione,25986,consolare
+boards.emozioni,bisogni-emotivi,c43,indietro,38250,pulsante indietro
+boards.emozioni,bisogni-emotivi,c44,home,38222,tasto home
+boards.emozioni,intensita,c46,abbastanza,5546+5521,poco + molto
+boards.emozioni,intensita,c52,indietro,38250,pulsante indietro
+boards.emozioni,intensita,c53,home,38222,tasto home
+boards.emozioni,situazioni,c61,indietro,38250,pulsante indietro
+boards.emozioni,situazioni,c62,home,38222,tasto home
+boards.emozioni,frasi,c71,indietro,38250,pulsante indietro
+boards.emozioni,frasi,c72,home,38222,tasto home
+boards.famiglia,home,c5,incontri,6878,avvicinarsi
+boards.famiglia,persone,c15,parentele,2392,famiglia
+boards.famiglia,persone,c16,indietro,38250,pulsante indietro
+boards.famiglia,persone,c17,home,38222,tasto home
+boards.famiglia,parentele,c22,suocera,10344+31148,eterosessuale + madre
+boards.famiglia,parentele,c23,suocero,10344+2497,eterosessuale + padre
+boards.famiglia,parentele,c25,indietro,38250,pulsante indietro
+boards.famiglia,parentele,c26,home,38222,tasto home
+boards.famiglia,attivita,c34,indietro,38250,pulsante indietro
+boards.famiglia,attivita,c35,home,38222,tasto home
+boards.famiglia,casa,c37,salotto,39108,soggiorno
+boards.famiglia,casa,c38,camera,5988,camera da letto
+boards.famiglia,casa,c43,indietro,38250,pulsante indietro
+boards.famiglia,casa,c44,home,38222,tasto home
+boards.famiglia,emozioni,c46,nostalgia,36909,sentire la mancanza
+boards.famiglia,emozioni,c47,gioia,6892,rallegrare
+boards.famiglia,emozioni,c48,preoccupazione,26985,preoccupato
+boards.famiglia,emozioni,c50,vicinanza,5367,accanto a
+boards.famiglia,emozioni,c51,litigio,4634,litigare
+boards.famiglia,emozioni,c52,indietro,38250,pulsante indietro
+boards.famiglia,emozioni,c53,home,38222,tasto home
+boards.famiglia,incontri,c55,salutare,4740,dare la mano
+boards.famiglia,incontri,c58,restare,27206,rimanere
+boards.famiglia,incontri,c61,indietro,38250,pulsante indietro
+boards.famiglia,incontri,c62,home,38222,tasto home
+boards.famiglia,frasi,c70,a presto,6028,ciao
+boards.famiglia,frasi,c71,indietro,38250,pulsante indietro
+boards.famiglia,frasi,c72,home,38222,tasto home
+boards.frutta-verdura,home,c4,preparazione,6190,preparare
+boards.frutta-verdura,home,c8,è fresco,37842,cesto di frutta fresca
+boards.frutta-verdura,frutta,c16,indietro,38250,pulsante indietro
+boards.frutta-verdura,frutta,c17,home,38222,tasto home
+boards.frutta-verdura,frutta-dettagli,c25,indietro,38250,pulsante indietro
+boards.frutta-verdura,frutta-dettagli,c26,home,38222,tasto home
+boards.frutta-verdura,verdura,c34,indietro,38250,pulsante indietro
+boards.frutta-verdura,verdura,c35,home,38222,tasto home
+boards.frutta-verdura,mercato,c37,un chilo,39481,1 Kg
+boards.frutta-verdura,mercato,c38,maturo,2462+4581,mela + buono
+boards.frutta-verdura,mercato,c39,fresco,37842,cesto di frutta fresca
+boards.frutta-verdura,mercato,c40,biologico,3143+4653,pianta + frutta
+boards.frutta-verdura,mercato,c43,indietro,38250,pulsante indietro
+boards.frutta-verdura,mercato,c44,home,38222,tasto home
+boards.frutta-verdura,stagioni,c49,di stagione,5464,stagioni
+boards.frutta-verdura,stagioni,c52,indietro,38250,pulsante indietro
+boards.frutta-verdura,stagioni,c53,home,38222,tasto home
+boards.frutta-verdura,preparazione,c61,indietro,38250,pulsante indietro
+boards.frutta-verdura,preparazione,c62,home,38222,tasto home
+boards.frutta-verdura,gusto,c67,maturo,2462+4581,mela + buono
+boards.frutta-verdura,gusto,c68,sodo,4637,duro
+boards.frutta-verdura,gusto,c70,indietro,38250,pulsante indietro
+boards.frutta-verdura,gusto,c71,home,38222,tasto home
+boards.frutta-verdura,frasi,c74,è fresco?,37842+7217,cesto di frutta fresca + domanda
+boards.frutta-verdura,frasi,c77,sono allergico,4653+31662,frutta + allergia
+boards.frutta-verdura,frasi,c80,indietro,38250,pulsante indietro
+boards.frutta-verdura,frasi,c81,home,38222,tasto home
+boards.gioco,home,c1,giochi,9810,gioco
+boards.gioco,home,c3,richieste,5441,desiderare
+boards.gioco,giochi,c16,indietro,38250,pulsante indietro
+boards.gioco,giochi,c17,home,38222,tasto home
+boards.gioco,turni,c18,tocca a me,7158,il mio turno
+boards.gioco,turni,c19,tocca a te,2608+7158,tu + il mio turno
+boards.gioco,turni,c20,aspetta,8109,aspettare
+boards.gioco,turni,c22,basta,7196,fermare
+boards.gioco,turni,c25,indietro,38250,pulsante indietro
+boards.gioco,turni,c26,home,38222,tasto home
+boards.gioco,regole-gioco,c31,barare,31226,bugia
+boards.gioco,regole-gioco,c34,indietro,38250,pulsante indietro
+boards.gioco,regole-gioco,c35,home,38222,tasto home
+boards.gioco,richieste,c38,prestami,5441+9813,desiderare + giocattolo
+boards.gioco,richieste,c39,scambiamo,8053,cambiare
+boards.gioco,richieste,c41,smettiamo,7196,fermare
+boards.gioco,richieste,c43,indietro,38250,pulsante indietro
+boards.gioco,richieste,c44,home,38222,tasto home
+boards.gioco,emozioni,c47,frustrato,2374+2606,arrabbiato + triste
+boards.gioco,emozioni,c49,deluso,2606,triste
+boards.gioco,emozioni,c52,indietro,38250,pulsante indietro
+boards.gioco,emozioni,c53,home,38222,tasto home
+boards.gioco,compagni,c60,salutare,4740,dare la mano
+boards.gioco,compagni,c61,indietro,38250,pulsante indietro
+boards.gioco,compagni,c62,home,38222,tasto home
+boards.gioco,frasi,c63,giochiamo?,7221,posso...?
+boards.gioco,frasi,c64,tocca a me,7158,il mio turno
+boards.gioco,frasi,c65,non vale,31226,bugia
+boards.gioco,frasi,c71,indietro,38250,pulsante indietro
+boards.gioco,frasi,c72,home,38222,tasto home
+boards.igiene,mani,c15,indietro,38250,pulsante indietro
+boards.igiene,mani,c16,home,38222,tasto home
+boards.igiene,denti,c24,indietro,38250,pulsante indietro
+boards.igiene,denti,c25,home,38222,tasto home
+boards.igiene,doccia,c30,salvietta,6231,salviette umide
+boards.igiene,doccia,c32,prodotti,32576,salute e igiene
+boards.igiene,doccia,c33,indietro,38250,pulsante indietro
+boards.igiene,doccia,c34,home,38222,tasto home
+boards.igiene,prodotti,c42,indietro,38250,pulsante indietro
+boards.igiene,prodotti,c43,home,38222,tasto home
+boards.igiene,capelli,c51,indietro,38250,pulsante indietro
+boards.igiene,capelli,c52,home,38222,tasto home
+boards.igiene,viso,c60,indietro,38250,pulsante indietro
+boards.igiene,viso,c61,home,38222,tasto home
+boards.igiene,frasi,c70,indietro,38250,pulsante indietro
+boards.igiene,frasi,c71,home,38222,tasto home
+boards.lavoro,home,c1,mansioni,11228,compito
+boards.lavoro,home,c2,colleghi,2599+7062,lavorare + compagni
+boards.lavoro,home,c4,pausa,38213,tasto pausa
+boards.lavoro,mansioni,c16,indietro,38250,pulsante indietro
+boards.lavoro,mansioni,c17,home,38222,tasto home
+boards.lavoro,sicurezza-lavoro,c21,rischio,25315,pericolo
+boards.lavoro,sicurezza-lavoro,c24,infortunio,4551,incidente
+boards.lavoro,sicurezza-lavoro,c25,indietro,38250,pulsante indietro
+boards.lavoro,sicurezza-lavoro,c26,home,38222,tasto home
+boards.lavoro,colleghi,c33,pausa,38213,tasto pausa
+boards.lavoro,colleghi,c34,indietro,38250,pulsante indietro
+boards.lavoro,colleghi,c35,home,38222,tasto home
+boards.lavoro,strumenti,c40,badge,16169+7243,documenti di identificazione + timbrare
+boards.lavoro,strumenti,c43,indietro,38250,pulsante indietro
+boards.lavoro,strumenti,c44,home,38222,tasto home
+boards.lavoro,pausa,c50,tornare,29714,ritornare
+boards.lavoro,pausa,c52,indietro,38250,pulsante indietro
+boards.lavoro,pausa,c53,home,38222,tasto home
+boards.lavoro,problemi,c54,ritardo,37780,in ritardo
+boards.lavoro,problemi,c55,errore,22115,sbagliare
+boards.lavoro,problemi,c56,guasto,9172+4736,ingranaggio + rotto
+boards.lavoro,problemi,c61,indietro,38250,pulsante indietro
+boards.lavoro,problemi,c62,home,38222,tasto home
+boards.lavoro,frasi,c71,indietro,38250,pulsante indietro
+boards.lavoro,frasi,c72,home,38222,tasto home
+boards.musica,home,c5,preferenze,11694,scegliere
+boards.musica,home,c8,alza il volume,6218,alzare la potenza
+boards.musica,strumenti,c14,voce,2663+27073,bocca + suono
+boards.musica,strumenti,c16,indietro,38250,pulsante indietro
+boards.musica,strumenti,c17,home,38222,tasto home
+boards.musica,ascoltare,c19,volume,38216,tasto volume su
+boards.musica,ascoltare,c22,playlist,24791+7144,musica + lista
+boards.musica,ascoltare,c24,generi,24791,musica
+boards.musica,ascoltare,c25,indietro,38250,pulsante indietro
+boards.musica,ascoltare,c26,home,38222,tasto home
+boards.musica,generi,c27,classica,2870,orchestra
+boards.musica,generi,c28,pop,2912+24791,microfono + musica
+boards.musica,generi,c30,jazz,2559,sassofono
+boards.musica,generi,c31,rap,2912+9692,microfono + dire
+boards.musica,generi,c32,folk,2417+2396,chitarra + flauto
+boards.musica,generi,c33,elettronica,2487+24791,computer + musica
+boards.musica,generi,c34,indietro,38250,pulsante indietro
+boards.musica,generi,c35,home,38222,tasto home
+boards.musica,suonare,c39,accordo,2521+6157,pianoforte + semicroma
+boards.musica,suonare,c40,melodia,6157,semicroma
+boards.musica,suonare,c43,indietro,38250,pulsante indietro
+boards.musica,suonare,c44,home,38222,tasto home
+boards.musica,cantare,c46,tono,9123,pentagramma
+boards.musica,cantare,c48,respiro,34377,respirare
+boards.musica,cantare,c50,insieme,23811,band
+boards.musica,cantare,c52,indietro,38250,pulsante indietro
+boards.musica,cantare,c53,home,38222,tasto home
+boards.musica,preferenze,c61,indietro,38250,pulsante indietro
+boards.musica,preferenze,c62,home,38222,tasto home
+boards.musica,frasi,c63,alza il volume,6218,alzare la potenza
+boards.musica,frasi,c67,non la conosco,7180,io non so
+boards.musica,frasi,c68,suoniamo insieme,23811,band
+boards.musica,frasi,c71,indietro,38250,pulsante indietro
+boards.musica,frasi,c72,home,38222,tasto home
+boards.piscina,acqua,c11,profondità,9833+5355,lunghezza + sotto
+boards.piscina,acqua,c16,indietro,38250,pulsante indietro
+boards.piscina,acqua,c17,home,38222,tasto home
+boards.piscina,azioni,c24,respirazione,34377,respirare
+boards.piscina,azioni,c25,indietro,38250,pulsante indietro
+boards.piscina,azioni,c26,home,38222,tasto home
+boards.piscina,respirazione,c33,riemergere,39022,risalire
+boards.piscina,respirazione,c34,indietro,38250,pulsante indietro
+boards.piscina,respirazione,c35,home,38222,tasto home
+boards.piscina,spogliatoio,c37,costume,2270,costume da bagno
+boards.piscina,spogliatoio,c43,indietro,38250,pulsante indietro
+boards.piscina,spogliatoio,c44,home,38222,tasto home
+boards.piscina,sicurezza,c49,fondo,32818,fondale
+boards.piscina,sicurezza,c52,indietro,38250,pulsante indietro
+boards.piscina,sicurezza,c53,home,38222,tasto home
+boards.piscina,istruttore,c55,dimostrare,11308,mostrare
+boards.piscina,istruttore,c58,pausa,38213,tasto pausa
+boards.piscina,istruttore,c59,livello,2379,scala
+boards.piscina,istruttore,c60,complimenti,13018,auguri
+boards.piscina,istruttore,c61,indietro,38250,pulsante indietro
+boards.piscina,istruttore,c62,home,38222,tasto home
+boards.piscina,frasi,c71,indietro,38250,pulsante indietro
+boards.piscina,frasi,c72,home,38222,tasto home
+boards.ristorante,ordinare,c12,vorrei,5441,desiderare
+boards.ristorante,ordinare,c15,consiglio,29959,consigli
+boards.ristorante,ordinare,c16,indietro,38250,pulsante indietro
+boards.ristorante,ordinare,c17,home,38222,tasto home
+boards.ristorante,cibo,c20,contorno,29131,verdure
+boards.ristorante,cibo,c25,indietro,38250,pulsante indietro
+boards.ristorante,cibo,c26,home,38222,tasto home
+boards.ristorante,allergie,c28,intolleranza,4610+38403,cibo + malessere
+boards.ristorante,allergie,c34,indietro,38250,pulsante indietro
+boards.ristorante,allergie,c35,home,38222,tasto home
+boards.ristorante,bevande,c43,indietro,38250,pulsante indietro
+boards.ristorante,bevande,c44,home,38222,tasto home
+boards.ristorante,problemi,c50,manca,7813+2494,senza + pane
+boards.ristorante,problemi,c52,indietro,38250,pulsante indietro
+boards.ristorante,problemi,c53,home,38222,tasto home
+boards.ristorante,pagare,c56,contanti,4630,denaro
+boards.ristorante,pagare,c61,indietro,38250,pulsante indietro
+boards.ristorante,pagare,c62,home,38222,tasto home
+boards.ristorante,frasi,c65,sono allergico a,31662,allergia
+boards.ristorante,frasi,c67,è buonissimo,32340,buono
+boards.ristorante,frasi,c71,indietro,38250,pulsante indietro
+boards.ristorante,frasi,c72,home,38222,tasto home
+boards.scuola-primaria,home,c2,materiali,8575,astuccio
+boards.scuola-primaria,materie,c13,geografia,5505,carta geografica
+boards.scuola-primaria,materie,c14,arte,4870,pittura
+boards.scuola-primaria,materie,c15,lettura e scrittura,2447+2380,leggere + scrivere
+boards.scuola-primaria,materie,c16,indietro,38250,pulsante indietro
+boards.scuola-primaria,materie,c17,home,38222,tasto home
+boards.scuola-primaria,lettura-scrittura,c25,indietro,38250,pulsante indietro
+boards.scuola-primaria,lettura-scrittura,c26,home,38222,tasto home
+boards.scuola-primaria,materiali,c34,indietro,38250,pulsante indietro
+boards.scuola-primaria,materiali,c35,home,38222,tasto home
+boards.scuola-primaria,attivita,c43,indietro,38250,pulsante indietro
+boards.scuola-primaria,attivita,c44,home,38222,tasto home
+boards.scuola-primaria,compagni,c52,indietro,38250,pulsante indietro
+boards.scuola-primaria,compagni,c53,home,38222,tasto home
+boards.scuola-primaria,regole,c61,indietro,38250,pulsante indietro
+boards.scuola-primaria,regole,c62,home,38222,tasto home
+boards.scuola-primaria,frasi,c71,indietro,38250,pulsante indietro
+boards.scuola-primaria,frasi,c72,home,38222,tasto home
+boards.scuola-secondaria,home,c3,verifiche,38462,esame
+boards.scuola-secondaria,home,c5,laboratori,8150,laboratorio
+boards.scuola-secondaria,materie,c16,indietro,38250,pulsante indietro
+boards.scuola-secondaria,materie,c17,home,38222,tasto home
+boards.scuola-secondaria,organizzazione,c23,registro,11327,fare l'elenco
+boards.scuola-secondaria,organizzazione,c24,assenze,29062,mancare
+boards.scuola-secondaria,organizzazione,c25,indietro,38250,pulsante indietro
+boards.scuola-secondaria,organizzazione,c26,home,38222,tasto home
+boards.scuola-secondaria,verifiche,c27,interrogazione,38462+3345,esame + parlare
+boards.scuola-secondaria,verifiche,c30,ripasso,15475,ripassare
+boards.scuola-secondaria,verifiche,c31,ansia,30484,ansioso
+boards.scuola-secondaria,verifiche,c32,recupero,2387+11752,studiare + ripetere
+boards.scuola-secondaria,verifiche,c34,indietro,38250,pulsante indietro
+boards.scuola-secondaria,verifiche,c35,home,38222,tasto home
+boards.scuola-secondaria,metodo-studio,c36,riassumere,2450+9027,libro + ridurre
+boards.scuola-secondaria,metodo-studio,c38,schematizzare,10139+2359,raggruppare + quaderno
+boards.scuola-secondaria,metodo-studio,c40,appunti,8490,annotare
+boards.scuola-secondaria,metodo-studio,c43,indietro,38250,pulsante indietro
+boards.scuola-secondaria,metodo-studio,c44,home,38222,tasto home
+boards.scuola-secondaria,relazioni,c52,indietro,38250,pulsante indietro
+boards.scuola-secondaria,relazioni,c53,home,38222,tasto home
+boards.scuola-secondaria,laboratori,c60,conclusione,5358,finire
+boards.scuola-secondaria,laboratori,c61,indietro,38250,pulsante indietro
+boards.scuola-secondaria,laboratori,c62,home,38222,tasto home
+boards.scuola-secondaria,frasi,c68,sono in ritardo,37780,in ritardo
+boards.scuola-secondaria,frasi,c71,indietro,38250,pulsante indietro
+boards.scuola-secondaria,frasi,c72,home,38222,tasto home
+boards.sport,home,c3,attrezzatura,7010+3260,sport + canestro
+boards.sport,sport,c10,basket,3260,canestro
+boards.sport,sport,c16,indietro,38250,pulsante indietro
+boards.sport,sport,c17,home,38222,tasto home
+boards.sport,azioni,c24,allenamento,13040,allenarsi
+boards.sport,azioni,c25,indietro,38250,pulsante indietro
+boards.sport,azioni,c26,home,38222,tasto home
+boards.sport,allenamento,c28,stretching,36637,fare piegamenti
+boards.sport,allenamento,c30,ripetizioni,11752,ripetere
+boards.sport,allenamento,c31,recupero,24503,riposo
+boards.sport,allenamento,c32,fatica,35573,stanchezza
+boards.sport,allenamento,c33,costanza,17322+13040,sempre + allenarsi
+boards.sport,allenamento,c34,indietro,38250,pulsante indietro
+boards.sport,allenamento,c35,home,38222,tasto home
+boards.sport,attrezzatura,c43,indietro,38250,pulsante indietro
+boards.sport,attrezzatura,c44,home,38222,tasto home
+boards.sport,squadra,c47,ruolo,39276,giocatore
+boards.sport,squadra,c48,passaggio,6581,passare
+boards.sport,squadra,c51,fair play,14660,onore
+boards.sport,squadra,c52,indietro,38250,pulsante indietro
+boards.sport,squadra,c53,home,38222,tasto home
+boards.sport,regole,c55,fuorigioco,4564,arbitro
+boards.sport,regole,c60,pausa,38213,tasto pausa
+boards.sport,regole,c61,indietro,38250,pulsante indietro
+boards.sport,regole,c62,home,38222,tasto home
+boards.sport,frasi,c68,tocca a me,7158,il mio turno
+boards.sport,frasi,c71,indietro,38250,pulsante indietro
+boards.sport,frasi,c72,home,38222,tasto home
+boards.studio-universita,home,c5,servizi,38043+9092,laurea + ufficio
+boards.studio-universita,studio,c10,riassumere,2450+9027,libro + ridurre
+boards.studio-universita,studio,c11,appunti,8490,annotare
+boards.studio-universita,studio,c14,concentrarsi,2387+6019,studiare + avere una idea
+boards.studio-universita,studio,c16,indietro,38250,pulsante indietro
+boards.studio-universita,studio,c17,home,38222,tasto home
+boards.studio-universita,metodo,c19,obiettivo,16817,meta
+boards.studio-universita,metodo,c20,sessione,27465,conferenza
+boards.studio-universita,metodo,c22,rileggere,11752+2447,ripetere + leggere
+boards.studio-universita,metodo,c23,autocorrezione,6998,correggere
+boards.studio-universita,metodo,c25,indietro,38250,pulsante indietro
+boards.studio-universita,metodo,c26,home,38222,tasto home
+boards.studio-universita,ricerca,c29,database,2487+22797,computer + archivio
+boards.studio-universita,ricerca,c31,citare,2450+6612,libro + indicare
+boards.studio-universita,ricerca,c33,tesi,38043+2359,laurea + quaderno
+boards.studio-universita,ricerca,c34,indietro,38250,pulsante indietro
+boards.studio-universita,ricerca,c35,home,38222,tasto home
+boards.studio-universita,esami,c36,sessione,3071+38462,calendario + esame
+boards.studio-universita,esami,c37,appello,11327+38462,fare l'elenco + esame
+boards.studio-universita,esami,c39,orale,3345,parlare
+boards.studio-universita,esami,c40,scritto,2380,scrivere
+boards.studio-universita,esami,c43,indietro,38250,pulsante indietro
+boards.studio-universita,esami,c44,home,38222,tasto home
+boards.studio-universita,organizzazione,c47,priorità,11470,migliore
+boards.studio-universita,organizzazione,c49,relatore,2457,maestro
+boards.studio-universita,organizzazione,c52,indietro,38250,pulsante indietro
+boards.studio-universita,organizzazione,c53,home,38222,tasto home
+boards.studio-universita,servizi,c56,sportello,9092,ufficio
+boards.studio-universita,servizi,c61,indietro,38250,pulsante indietro
+boards.studio-universita,servizi,c62,home,38222,tasto home
+boards.studio-universita,frasi,c71,indietro,38250,pulsante indietro
+boards.studio-universita,frasi,c72,home,38222,tasto home
+boards.supermercato,home,c2,prodotti,26208,materia elaborata
+boards.supermercato,reparti,c16,indietro,38250,pulsante indietro
+boards.supermercato,reparti,c17,home,38222,tasto home
+boards.supermercato,prodotti,c25,indietro,38250,pulsante indietro
+boards.supermercato,prodotti,c26,home,38222,tasto home
+boards.supermercato,quantita,c27,un chilo,39481,1 Kg
+boards.supermercato,quantita,c30,una confezione,5935,scatola
+boards.supermercato,quantita,c33,basta,7196,fermare
+boards.supermercato,quantita,c34,indietro,38250,pulsante indietro
+boards.supermercato,quantita,c35,home,38222,tasto home
+boards.supermercato,prezzo,c36,quanto costa,7071,quanto costa?
+boards.supermercato,prezzo,c39,totale,37319,addizione
+boards.supermercato,prezzo,c43,indietro,38250,pulsante indietro
+boards.supermercato,prezzo,c44,home,38222,tasto home
+boards.supermercato,offerte,c45,sconto,6202,sconti
+boards.supermercato,offerte,c49,marca,9919,etichetta
+boards.supermercato,offerte,c50,biologico,3143+4653,pianta + frutta
+boards.supermercato,offerte,c52,indietro,38250,pulsante indietro
+boards.supermercato,offerte,c53,home,38222,tasto home
+boards.supermercato,cassa,c59,self-service,2677,cassa
+boards.supermercato,cassa,c61,indietro,38250,pulsante indietro
+boards.supermercato,cassa,c62,home,38222,tasto home
+boards.supermercato,frasi,c65,vorrei un chilo di,39481,1 Kg
+boards.supermercato,frasi,c71,indietro,38250,pulsante indietro
+boards.supermercato,frasi,c72,home,38222,tasto home
+boards.tecnologia,home,c1,dispositivi,9165+2487,tablet pc + computer
+boards.tecnologia,home,c8,non funziona,4736,rotto
+boards.tecnologia,dispositivi,c15,impostazioni,9172,ingranaggio
+boards.tecnologia,dispositivi,c16,indietro,38250,pulsante indietro
+boards.tecnologia,dispositivi,c17,home,38222,tasto home
+boards.tecnologia,impostazioni,c19,bluetooth,37438,altoparlante senza fili
+boards.tecnologia,impostazioni,c20,volume,38216,tasto volume su
+boards.tecnologia,impostazioni,c21,luminosità,8619,luce
+boards.tecnologia,impostazioni,c22,aggiornamento,2487+4705,computer + nuovo
+boards.tecnologia,impostazioni,c23,account,28307,foto profilo
+boards.tecnologia,impostazioni,c25,indietro,38250,pulsante indietro
+boards.tecnologia,impostazioni,c26,home,38222,tasto home
+boards.tecnologia,azioni,c34,indietro,38250,pulsante indietro
+boards.tecnologia,azioni,c35,home,38222,tasto home
+boards.tecnologia,problemi,c37,bloccato,2487+7196,computer + fermare
+boards.tecnologia,problemi,c39,connessione,37366,internet
+boards.tecnologia,problemi,c40,errore,22115,sbagliare
+boards.tecnologia,problemi,c41,aggiornamento,2487+4705,computer + nuovo
+boards.tecnologia,problemi,c43,indietro,38250,pulsante indietro
+boards.tecnologia,problemi,c44,home,38222,tasto home
+boards.tecnologia,internet,c47,sito,16913,web
+boards.tecnologia,internet,c49,videochiamata,9167+3345,webcam + parlare
+boards.tecnologia,internet,c51,download,2487+39072,computer + travasare
+boards.tecnologia,internet,c52,indietro,38250,pulsante indietro
+boards.tecnologia,internet,c53,home,38222,tasto home
+boards.tecnologia,privacy,c57,condivisione,15361,condividere
+boards.tecnologia,privacy,c59,spam,37433+25315,testo email + pericolo
+boards.tecnologia,privacy,c60,bloccare,6957,lucchetto
+boards.tecnologia,privacy,c61,indietro,38250,pulsante indietro
+boards.tecnologia,privacy,c62,home,38222,tasto home
+boards.tecnologia,frasi,c63,non funziona,4736,rotto
+boards.tecnologia,frasi,c71,indietro,38250,pulsante indietro
+boards.tecnologia,frasi,c72,home,38222,tasto home
+boards.tempo-libero,home,c4,scelte,6483,scegliere
+boards.tempo-libero,home,c5,compagnia,6880,in compagnia
+boards.tempo-libero,home,c8,non ho voglia,6156,non voglio
+boards.tempo-libero,attivita,c16,indietro,38250,pulsante indietro
+boards.tempo-libero,attivita,c17,home,38222,tasto home
+boards.tempo-libero,casa-tempo,c24,ospiti,4772,visitare
+boards.tempo-libero,casa-tempo,c25,indietro,38250,pulsante indietro
+boards.tempo-libero,casa-tempo,c26,home,38222,tasto home
+boards.tempo-libero,uscire,c27,passeggiata,8649,passeggiare
+boards.tempo-libero,uscire,c32,shopping,9058,acquisti
+boards.tempo-libero,uscire,c34,indietro,38250,pulsante indietro
+boards.tempo-libero,uscire,c35,home,38222,tasto home
+boards.tempo-libero,riposo,c39,pausa,38213,tasto pausa
+boards.tempo-libero,riposo,c40,sonno,8513,sbadigliare
+boards.tempo-libero,riposo,c43,indietro,38250,pulsante indietro
+boards.tempo-libero,riposo,c44,home,38222,tasto home
+boards.tempo-libero,scelte,c49,preferisco,11694,scegliere
+boards.tempo-libero,scelte,c52,indietro,38250,pulsante indietro
+boards.tempo-libero,scelte,c53,home,38222,tasto home
+boards.tempo-libero,compagnia,c58,insieme,39181,con te
+boards.tempo-libero,compagnia,c60,salutare,4740,dare la mano
+boards.tempo-libero,compagnia,c61,indietro,38250,pulsante indietro
+boards.tempo-libero,compagnia,c62,home,38222,tasto home
+boards.tempo-libero,frasi,c64,non ho voglia,6156,non voglio
+boards.tempo-libero,frasi,c68,preferisco restare,11694+27206,scegliere + rimanere
+boards.tempo-libero,frasi,c70,buon divertimento,8992,divertire
+boards.tempo-libero,frasi,c71,indietro,38250,pulsante indietro
+boards.tempo-libero,frasi,c72,home,38222,tasto home
+boards.trasporti,home,c1,mezzi,10351,mezzi di trasporto
+boards.trasporti,home,c3,indicazioni,7078,direzione
+boards.trasporti,home,c5,imprevisti,2574,sorpreso
+boards.trasporti,mezzi,c16,indietro,38250,pulsante indietro
+boards.trasporti,mezzi,c17,home,38222,tasto home
+boards.trasporti,biglietti,c19,abbonamento,11255+3071,biglietto + calendario
+boards.trasporti,biglietti,c20,convalida,28291,convalidare
+boards.trasporti,biglietti,c21,macchinetta,11255+9172,biglietto + ingranaggio
+boards.trasporti,biglietti,c22,controllore,39555+11255,controllare + biglietto
+boards.trasporti,biglietti,c23,tariffa,9874,prezzo
+boards.trasporti,biglietti,c25,indietro,38250,pulsante indietro
+boards.trasporti,biglietti,c26,home,38222,tasto home
+boards.trasporti,indicazioni,c34,indietro,38250,pulsante indietro
+boards.trasporti,indicazioni,c35,home,38222,tasto home
+boards.trasporti,attesa,c37,banchina,3099,stazione ferroviaria
+boards.trasporti,attesa,c40,ritardo,37780,in ritardo
+boards.trasporti,attesa,c42,orari,6012,orario
+boards.trasporti,attesa,c43,indietro,38250,pulsante indietro
+boards.trasporti,attesa,c44,home,38222,tasto home
+boards.trasporti,orari,c46,ritardo,37780,in ritardo
+boards.trasporti,orari,c48,coincidenza,2603+8053,treno + cambiare
+boards.trasporti,orari,c49,frequenza,37029,spesso
+boards.trasporti,orari,c52,indietro,38250,pulsante indietro
+boards.trasporti,orari,c53,home,38222,tasto home
+boards.trasporti,imprevisti,c55,guasto,2603+4736,treno + rotto
+boards.trasporti,imprevisti,c58,affollato,38445,folla
+boards.trasporti,imprevisti,c61,indietro,38250,pulsante indietro
+boards.trasporti,imprevisti,c62,home,38222,tasto home
+boards.trasporti,frasi,c66,è in ritardo?,37780+7217,in ritardo + domanda
+boards.trasporti,frasi,c71,indietro,38250,pulsante indietro
+boards.trasporti,frasi,c72,home,38222,tasto home
+boards.vestirsi,home,c3,occasioni,12325,evento
+boards.vestirsi,home,c4,vestizione,2781,vestirsi
+boards.vestirsi,vestiti,c15,biancheria,2289+2303,mutande + slip
+boards.vestirsi,vestiti,c17,indietro,38250,pulsante indietro
+boards.vestirsi,vestiti,c18,home,38222,tasto home
+boards.vestirsi,taglie,c26,indietro,38250,pulsante indietro
+boards.vestirsi,taglie,c27,home,38222,tasto home
+boards.vestirsi,meteo,c35,indietro,38250,pulsante indietro
+boards.vestirsi,meteo,c36,home,38222,tasto home
+boards.vestirsi,occasioni,c44,indietro,38250,pulsante indietro
+boards.vestirsi,occasioni,c45,home,38222,tasto home
+boards.vestirsi,vestizione,c53,indietro,38250,pulsante indietro
+boards.vestirsi,vestizione,c54,home,38222,tasto home
+boards.vestirsi,colori,c62,indietro,38250,pulsante indietro
+boards.vestirsi,colori,c63,home,38222,tasto home
+boards.vestirsi,frasi,c70,dov'è,7764,dove
+boards.vestirsi,frasi,c72,indietro,38250,pulsante indietro
+boards.vestirsi,frasi,c73,home,38222,tasto home
+boards.viaggi,preparare,c12,prenotazione,5898+9895,agenda + hotel
+boards.viaggi,preparare,c16,indietro,38250,pulsante indietro
+boards.viaggi,preparare,c17,home,38222,tasto home
+boards.viaggi,valigia,c25,indietro,38250,pulsante indietro
+boards.viaggi,valigia,c26,home,38222,tasto home
+boards.viaggi,muoversi,c34,indietro,38250,pulsante indietro
+boards.viaggi,muoversi,c35,home,38222,tasto home
+boards.viaggi,alloggio,c37,camera,5988,camera da letto
+boards.viaggi,alloggio,c40,check-in,9895+2742,hotel + entrare
+boards.viaggi,alloggio,c41,check-out,9895+2806,hotel + uscire
+boards.viaggi,alloggio,c43,indietro,38250,pulsante indietro
+boards.viaggi,alloggio,c44,home,38222,tasto home
+boards.viaggi,problemi,c46,ritardo,37780,in ritardo
+boards.viaggi,problemi,c47,prenotazione,5898+9895,agenda + hotel
+boards.viaggi,problemi,c50,emergenza,36225,soccorritore
+boards.viaggi,problemi,c52,indietro,38250,pulsante indietro
+boards.viaggi,problemi,c53,home,38222,tasto home
+boards.viaggi,documenti,c56,visto,6171,passaporto
+boards.viaggi,documenti,c58,prenotazione,5898+9895,agenda + hotel
+boards.viaggi,documenti,c61,indietro,38250,pulsante indietro
+boards.viaggi,documenti,c62,home,38222,tasto home
+boards.viaggi,frasi,c67,ho una prenotazione,5898+9895,agenda + hotel
+boards.viaggi,frasi,c71,indietro,38250,pulsante indietro
+boards.viaggi,frasi,c72,home,38222,tasto home
+boards.visite-mediche,sintomi,c14,vertigini,30924,girare la testa
+boards.visite-mediche,sintomi,c15,dettagli,6920,ingrandire
+boards.visite-mediche,sintomi,c16,indietro,38250,pulsante indietro
+boards.visite-mediche,sintomi,c17,home,38222,tasto home
+boards.visite-mediche,sintomi-dettagli,c18,da quando,32874,quando è
+boards.visite-mediche,sintomi-dettagli,c21,lieve,5546,poco
+boards.visite-mediche,sintomi-dettagli,c22,continuo,17322,sempre
+boards.visite-mediche,sintomi-dettagli,c23,peggiora,39512,molto grave
+boards.visite-mediche,sintomi-dettagli,c25,indietro,38250,pulsante indietro
+boards.visite-mediche,sintomi-dettagli,c26,home,38222,tasto home
+boards.visite-mediche,visita,c32,diagnosi,2467+29165,medico + sintomi
+boards.visite-mediche,visita,c34,indietro,38250,pulsante indietro
+boards.visite-mediche,visita,c35,home,38222,tasto home
+boards.visite-mediche,farmaci,c37,dose,8163+7073,medicina + quanti ce ne sono?
+boards.visite-mediche,farmaci,c39,effetti,8163+7217,medicina + domanda
+boards.visite-mediche,farmaci,c42,terapia,8163,medicina
+boards.visite-mediche,farmaci,c43,indietro,38250,pulsante indietro
+boards.visite-mediche,farmaci,c44,home,38222,tasto home
+boards.visite-mediche,documenti,c47,referto,21802+2467,documento + medico
+boards.visite-mediche,documenti,c49,moduli,19555,modulo di richiesta
+boards.visite-mediche,documenti,c50,identità,16169,documenti di identificazione
+boards.visite-mediche,documenti,c52,indietro,38250,pulsante indietro
+boards.visite-mediche,documenti,c53,home,38222,tasto home
+boards.visite-mediche,attesa,c54,sala,24633,sala d'attesa
+boards.visite-mediche,attesa,c58,priorità,11470,migliore
+boards.visite-mediche,attesa,c59,urgenza,36675,urgente
+boards.visite-mediche,attesa,c61,indietro,38250,pulsante indietro
+boards.visite-mediche,attesa,c62,home,38222,tasto home
+boards.visite-mediche,frasi,c65,sono allergico a,31662,allergia
+boards.visite-mediche,frasi,c71,indietro,38250,pulsante indietro
+boards.visite-mediche,frasi,c72,home,38222,tasto home
+lib_aut_casa_piatti,home,lib_aut_casa_piatti-p1-5,riporre,5514,conservare
+lib_emo_acqua,home,lib_emo_acqua-p1-3,respiro,34377,respirare
+lib_emo_aiuto_emotivo,home,lib_emo_aiuto_emotivo-p1-6,sto meglio,13630,sto bene
+lib_emo_arrabbiato,home,lib_emo_arrabbiato-p1-2,respiro,34377,respirare
+lib_emo_arrabbiato,home,lib_emo_arrabbiato-p1-3,pausa,38213,tasto pausa
+lib_emo_calmo,home,lib_emo_calmo-p1-2,respiro,34377,respirare
+lib_emo_dopo_litigio,home,lib_emo_dopo_litigio-p1-1,respiro,34377,respirare
+lib_emo_dopo_litigio,home,lib_emo_dopo_litigio-p1-2,allontanarmi,6893,allontanarsi
+lib_emo_dopo_litigio,home,lib_emo_dopo_litigio-p1-4,scusarmi,11625,mi dispiace
+lib_emo_dopo_litigio,home,lib_emo_dopo_litigio-p1-6,ricominciare,11752+5431,ripetere + cominciare
+lib_emo_il_mio_viso,home,lib_emo_il_mio_viso-p1-3,sopracciglia,3011,sopracciglio
+lib_emo_il_mio_viso,home,lib_emo_il_mio_viso-p1-4,guance,2919,guancia
+lib_emo_paura,home,lib_emo_paura-p1-4,respiro,34377,respirare
+lib_emo_scelta_strategia,home,lib_emo_scelta_strategia-p1-4,pausa,38213,tasto pausa
+lib_emo_sorpresa,home,lib_emo_sorpresa-p1-4,respiro,34377,respirare
+lib_emo_stanco,home,lib_emo_stanco-p1-3,pausa,38213,tasto pausa
+lib_emo_termometro_calma,home,lib_emo_termometro_calma-p1-5,pausa,38213,tasto pausa
+lib_emo_termometro_calma,home,lib_emo_termometro_calma-p1-6,respiro,34377,respirare
+lib_emo_termometro_rabbia,home,lib_emo_termometro_rabbia-p1-5,pausa,38213,tasto pausa
+lib_emo_termometro_rabbia,home,lib_emo_termometro_rabbia-p1-6,respiro,34377,respirare
+comic_andiamo_parco,home,bubble-3,insieme.,39181,con te
+comic_mi_aiuti,home,bubble-3,il,8476,la
+comic_ora_di_dormire,home,bubble-3,poi,13080,dopo
+comic_sono_felice,home,bubble-3,gli,8477,i
+lib_seq_piscina_checklist,home,lib_seq_piscina_checklist-p1-3,costume,2270,costume da bagno
+lib_seq_piscina_lineare,home,lib_seq_piscina_lineare-p1-3,costume,2270,costume da bagno

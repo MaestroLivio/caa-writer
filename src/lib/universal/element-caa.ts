@@ -28,10 +28,11 @@ export interface StoredCaaToken {
   meaning?: string | null;
   symbol_id?: string | null;
   symbol_label?: string | null;
+  source_url?: string | null;
   caption?: string;
   svg?: string | null;
   image?: string | null;
-  composition?: Array<{ svg?: string | null; image?: string | null; label?: string | null }>;
+  composition?: Array<{ symbol_id?: string | null; svg?: string | null; image?: string | null; label?: string | null }>;
   strategy?: string;
   confidence?: number;
   approximate?: boolean;
@@ -67,10 +68,12 @@ export function compactTokens(tokens: CaaToken[]): StoredCaaToken[] {
     meaning: token.meaning,
     symbol_id: token.symbol_id,
     symbol_label: token.symbol_label ?? null,
+    source_url: token.alternatives?.find(a => a.symbol_id === token.symbol_id)?.source_url ?? undefined,
     caption: token.caption,
     svg: token.svg,
     image: token.image ?? null,
     composition: (token.composition ?? []).map((part) => ({
+      symbol_id: part.symbol_id,
       svg: part.svg ?? null,
       image: part.image ?? null,
       label: part.label ?? null,

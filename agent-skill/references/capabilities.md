@@ -1,4 +1,4 @@
-# CAA Writer — capacità (API 1.3, versione 0.20.0)
+# CAA Writer — capacità (API 1.3, versione 0.20.1)
 
 ## `app.capabilities` — Catalogo delle capacità
 

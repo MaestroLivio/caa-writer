@@ -39,7 +39,7 @@
   import type { SymbolLanguage } from "../web/arasaac";
   import { get } from "svelte/store";
   import { language } from "../i18n";
-  import { isExplicitContent } from "../content-filter";
+  import { explicitSymbol, explicitToken, isExplicitContent } from "../content-filter";
   import type { Alternative, CaaMode, CaaToken, Intensity } from "../types";
   import { classify, decisionUsable, warmupDecisionModel } from "../decision/client";
   import { charLength, isNeuralMethod } from "../decision/ranking";
@@ -131,7 +131,7 @@
     symbolizeArticles,
     symbolizePrepositions,
     symbolizeConjunctions,
-    showExplicitSymbols = true,
+    showExplicitSymbols = false,
     onSelectToken,
     onTokenMenu,
     onError,
@@ -336,13 +336,7 @@
       mode,
       autoEnabled,
       showExplicitSymbols,
-      explicit: (token) =>
-        isExplicitContent(
-          token.surface,
-          token.symbol_label,
-          token.concept_label,
-          token.meaning
-        ),
+      explicit: explicitToken,
     };
   }
 
@@ -740,7 +734,7 @@
     clearPredictions();
     if (!predictiveSuggestions || !view?.hasFocus()) return;
     const target = completionTarget();
-    if (!target) return;
+    if (!target || (!showExplicitSymbols && isExplicitContent(target.fullWord))) return;
     predictionTarget = target;
     const request = predictionSeq;
     predictionTimer = setTimeout(() => void loadPredictions(target, request), 120);
@@ -770,7 +764,7 @@
     let symbols: Alternative[] = [];
     try {
       const page = await api.searchSymbols(target.prefix, 32, 0, packId, commercialOnly);
-      symbols = page.items.filter((item) => showExplicitSymbols || !isExplicitContent(item.label, item.meaning));
+      symbols = page.items.filter((item) => showExplicitSymbols || !explicitSymbol(item));
     } catch {
       // I completamenti del lessico funzionano anche senza un indice locale.
     }
@@ -981,7 +975,7 @@
           // automatici, non solo per i simboli già presenti.
           if (
             !showExplicitSymbols &&
-            isExplicitContent(alternative.label, alternative.meaning, entry.word)
+            (explicitSymbol(alternative) || isExplicitContent(entry.word))
           ) {
             continue;
           }
@@ -1279,7 +1273,7 @@
     const entries = (tokensByPid.get(pid) ?? []).flatMap((token) => {
       if (token.symbol_id || token.composition.length || token.is_punct || token.is_function) return [];
       const alternative = token.alternatives.find((item) =>
-        showExplicitSymbols || !isExplicitContent(item.label, item.meaning, item.symbol_id)
+        showExplicitSymbols || !explicitSymbol(item)
       );
       return alternative ? [{ pid, index: token.index, alternative }] : [];
     });
@@ -1504,7 +1498,8 @@
   });
 
   $effect(() => {
-    if (!predictiveSuggestions) clearPredictions();
+    void showExplicitSymbols;
+    if (!predictiveSuggestions || !showExplicitSymbols) clearPredictions();
   });
 
   $effect(() => {

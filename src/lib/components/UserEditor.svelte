@@ -6,7 +6,7 @@
   import OnlinePictogramChoices from "./OnlinePictogramChoices.svelte";
   import { api, isTauri, drivePath } from "../api";
   import { preparePanelPictogram, rankPanelPictograms, searchPanelPictograms } from "../pictogram-search";
-  import { isExplicitContent } from "../content-filter";
+  import { explicitToken, explicitSymbol, explicitOnline, isExplicitContent } from "../content-filter";
   import { recordRecent } from "../recent";
   import { canChooseAlternatives, symbolChoices } from "../user-symbols";
   import type { Alternative, CaaToken, DocumentSettings, OnlineResult, Profile } from "../types";
@@ -249,18 +249,23 @@
     ) ?? null;
   });
 
-  const tokenAlternatives = $derived.by(() => symbolChoices(liveToken).filter((item) =>
-    settings.show_explicit_symbols || !isExplicitContent(item.label, item.meaning, item.symbol_id)
+  const selectionBlocked = $derived(!settings.show_explicit_symbols && !!liveToken && explicitToken(liveToken));
+  let submittedQuery = $state("");
+  const searchBlocked = $derived(selectionBlocked || (!settings.show_explicit_symbols &&
+    isExplicitContent(symbolQuery, submittedQuery)));
+  const safeVocabulary = $derived(vocabulary.filter(item => settings.show_explicit_symbols || !explicitSymbol(item)));
+  const tokenAlternatives = $derived.by(() => selectionBlocked ? [] : symbolChoices(liveToken).filter((item) =>
+    settings.show_explicit_symbols || !explicitSymbol(item)
   ));
 
-  const visibleSymbolResults = $derived(symbolResults.filter((item) =>
+  const visibleSymbolResults = $derived(searchBlocked ? [] : symbolResults.filter((item) =>
     (settings.global_symbols || item.pack_id !== "globalsymbols") &&
-    (settings.show_explicit_symbols || !isExplicitContent(item.label, item.meaning, item.symbol_id))
+    (settings.show_explicit_symbols || !explicitSymbol(item))
   ));
 
-  const visibleOnlineSymbols = $derived(onlineSymbolResults.filter((item) =>
+  const visibleOnlineSymbols = $derived(searchBlocked ? [] : onlineSymbolResults.filter((item) =>
     (settings.global_symbols || item.provider !== "global-symbols") &&
-    (settings.show_explicit_symbols || (!item.explicit && !isExplicitContent(item.title, item.source)))
+    (settings.show_explicit_symbols || !explicitOnline(item))
   ));
 
   function selectToken(pid: string, token: CaaToken) {
@@ -269,6 +274,7 @@
       selectedToken.token.surface === token.surface) return;
     symbolSearchRevision++;
     selectedToken = { pid, token };
+    submittedQuery = "";
     symbolQuery = token.surface;
     symbolResults = [];
     onlineSymbolResults = [];
@@ -283,6 +289,7 @@
     symbolResults = [];
     onlineSymbolResults = [];
     symbolBusy = false;
+    submittedQuery = "";
     symbolQuery = "";
     symbolError = "";
   }
@@ -318,6 +325,15 @@
         : "Scrivi una parola da cercare.";
       return;
     }
+    submittedQuery = query;
+    symbolResults = [];
+    if (searchBlocked) {
+      symbolSearchRevision++;
+      onlineSymbolResults = [];
+      symbolBusy = false;
+      symbolError = "Pittogrammi nascosti dal filtro dei contenuti espliciti.";
+      return;
+    }
     symbolBusy = true;
     symbolError = "";
     onlineSymbolResults = [];
@@ -348,7 +364,8 @@
     try {
       const lemma = target?.token.lemma ?? target?.token.surface ?? result.title;
       const alternative = await api.saveOnlinePictogram(result, lemma, "Online");
-      if (revision !== symbolSearchRevision || selectedToken !== target) return;
+      if (revision !== symbolSearchRevision || selectedToken !== target || searchBlocked ||
+          (!settings.show_explicit_symbols && explicitOnline(result))) return;
       applyPanelSymbol(alternative);
     } catch (error) {
       onToast(error instanceof Error ? error.message : String(error), "error");
@@ -360,6 +377,7 @@
   /// Applica un simbolo alla parola selezionata; senza selezione inserisce la
   /// parola nel punto del cursore e lascia che il motore la simbolizzi.
   function applyPanelSymbol(alternative: Alternative) {
+    if (selectionBlocked || (!settings.show_explicit_symbols && explicitSymbol(alternative))) return;
     const target = selectedToken;
     const token = liveToken;
     if (target && token && editor && canAlternatives) {
@@ -383,7 +401,7 @@
     const revision = symbolSearchRevision;
     try {
       const alternative = await preparePanelPictogram(item);
-      if (revision === symbolSearchRevision) applyPanelSymbol(alternative);
+      if (revision === symbolSearchRevision && !searchBlocked) applyPanelSymbol(alternative);
     } catch (error) {
       onToast(error instanceof Error ? error.message : String(error), "error");
     }
@@ -408,6 +426,11 @@
     | { kind: "token"; pid: string; index: number; surface: string };
   let altTarget = $state<AltTarget | null>(null);
   let altResults = $state<Alternative[]>([]);
+  let altRevision = 0;
+  let altQuery = $state("");
+  const visibleAlternatives = $derived(!settings.show_explicit_symbols &&
+    (isExplicitContent(altQuery) || (altTarget?.kind === "token" && selectionBlocked))
+      ? [] : altResults.filter(item => settings.show_explicit_symbols || !explicitSymbol(item)));
   let altBusy = $state(false);
   let altError = $state("");
 
@@ -415,9 +438,16 @@
   /// la scelta sostituisce solo il pittogramma.
   async function openAlternatives(target: AltTarget, query: string) {
     if (!canAlternatives) return;
+    const revision = ++altRevision;
+    altQuery = query;
+    altBusy = false;
     altTarget = target;
     altError = "";
     altResults = [];
+    if (!settings.show_explicit_symbols && (isExplicitContent(query) || (target.kind === "token" && selectionBlocked))) {
+      altError = "Pittogrammi nascosti dal filtro dei contenuti espliciti.";
+      return;
+    }
     if (!query.trim() || !isTauri()) {
       altError = isTauri()
         ? "Questa parola non ha un pittogramma da cambiare."
@@ -427,16 +457,19 @@
     altBusy = true;
     try {
       const page = await api.searchSymbols(query.trim(), 24, 0, null, false);
+      if (revision !== altRevision) return;
       altResults = page.items;
       if (page.items.length === 0) altError = "Nessuna alternativa trovata.";
     } catch (error) {
+      if (revision !== altRevision) return;
       altError = error instanceof Error ? error.message : String(error);
     } finally {
-      altBusy = false;
+      if (revision === altRevision) altBusy = false;
     }
   }
 
   function closeAlternatives() {
+    altRevision++;
     altTarget = null;
     altResults = [];
     altError = "";
@@ -829,7 +862,9 @@
             {#each message as unit (unit.key)}
               <div class="user-unit-wrap">
                 <button class="user-unit" onclick={() => removeUnit(unit.key)} title="Rimuovi">
-                  {#if unit.image}
+                  {#if !settings.show_explicit_symbols && explicitSymbol({ label: unit.label, symbol_id: unit.symbolId })}
+                    <span class="hint">Immagine filtrata</span>
+                  {:else if unit.image}
                     <span class="user-unit__media"><img src={unit.image} alt="" /></span>
                   {:else if unit.svg}<span class="user-unit__media">{@html unit.svg}</span>{/if}
                   <span>{unit.label} ×</span>
@@ -865,7 +900,7 @@
         {:else if vocabularyError}
           <p class="warn">{vocabularyError}</p>
         {:else}
-          {#each vocabulary as alternative (alternative.symbol_id)}
+          {#each safeVocabulary as alternative (alternative.symbol_id)}
             <button class="user-symbol" onclick={() => addUnit(alternative)}>
               {#if alternative.image}
                 <span class="user-symbol__media"><img src={alternative.image} alt="" /></span>
@@ -986,7 +1021,7 @@
         <div class="user-assist__group">
           <span class="hint">Parole frequenti</span>
           <div class="user-assist__words">
-            {#each vocabulary.slice(0, 16) as alternative (alternative.symbol_id)}
+            {#each safeVocabulary.slice(0, 16) as alternative (alternative.symbol_id)}
               <button class="user-word" onclick={() => insertWord(alternative)}>
                 {#if alternative.image}
                   <span class="user-word__media"><img src={alternative.image} alt="" /></span>
@@ -1086,7 +1121,9 @@
               onclick={toggleSelectedHidden}
             >{liveToken.hidden ? "Mostra" : "Nascondi"}</button>
           </div>
-          {#if tokenAlternatives.length}
+          {#if selectionBlocked}
+            <p class="hint" role="status">Pittogrammi nascosti dal filtro dei contenuti espliciti.</p>
+          {:else if tokenAlternatives.length}
             <div class="user-symbols__grid" aria-label="Alternative della parola">
               {#each tokenAlternatives as alternative (alternative.symbol_id)}
                 <button
@@ -1159,7 +1196,7 @@
       {/if}
 
       <div class="user-symbols__vocabulary" aria-label="Parole frequenti">
-        {#each vocabulary.slice(0, 40) as alternative (alternative.symbol_id)}
+        {#each (selectionBlocked ? [] : safeVocabulary.slice(0, 40)) as alternative (alternative.symbol_id)}
           <button
             class="user-symbols__item"
             onclick={() => applyPanelSymbol(alternative)}
@@ -1193,9 +1230,11 @@
         <p class="hint">Cerco le alternative…</p>
       {:else if altError}
         <p class="warn">{altError}</p>
+      {:else if !visibleAlternatives.length}
+        <p class="hint">Nessuna alternativa visibile con i filtri attivi.</p>
       {:else}
         <div class="user-alt__grid">
-          {#each altResults as alternative (alternative.symbol_id)}
+          {#each visibleAlternatives as alternative (alternative.symbol_id)}
             <button class="user-alt__item" onclick={() => chooseAlternative(alternative)}>
               {#if alternative.image}
                 <span class="user-alt__media"><img src={alternative.image} alt="" /></span>
